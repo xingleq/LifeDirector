@@ -1,0 +1,121 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../data/journal.dart';
+import 'recorder.dart';
+
+enum Source {
+  camera('拍照', Icons.photo_camera_outlined, Capture.camera),
+  gallery('相册', Icons.photo_library_outlined, Capture.gallery),
+  voice('录音', Icons.mic_none_rounded, Capture.voice),
+  text('文字', Icons.edit_note_rounded, null);
+
+  const Source(this.label, this.icon, this.kind);
+  final String label;
+  final IconData icon;
+  final Capture? kind;
+}
+
+Future<Source?> selectSource(
+  BuildContext context, {
+  required bool append,
+  bool draft = false,
+}) {
+  return showModalBottomSheet<Source>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) {
+      final theme = Theme.of(sheet);
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                append ? '追加到这条记录' : '记录一个瞬间',
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final source in Source.values)
+                    if (!append || source != Source.text)
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => Navigator.pop(sheet, source),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Column(
+                              children: [
+                                CircleAvatar(
+                                  radius: 26,
+                                  backgroundColor:
+                                      theme.colorScheme.surfaceContainerHighest,
+                                  child: Icon(
+                                    source.icon,
+                                    color: theme.colorScheme.primary,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  source == Source.text && draft
+                                      ? '继续草稿'
+                                      : source.label,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                append ? '保留原记录的时间和内容' : '相册支持多选，所选照片保存在同一条记录中',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<List<File>> pickSource(BuildContext context, PendingCapture op) async {
+  switch (op.kind) {
+    case Capture.voice:
+      final file = await recordVoice(context, op.recording);
+      return [?file];
+    case Capture.gallery:
+      final files = await ImagePicker().pickMultiImage(
+        requestFullMetadata: false,
+      );
+      return files.map((f) => File(f.path)).toList();
+    case Capture.camera:
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        requestFullMetadata: false,
+      );
+      return [if (file != null) File(file.path)];
+  }
+}
+
+// Only one external picker is allowed at a time. Its destination was persisted
+// before Android left the activity. Never infer the target from the latest row.
+Future<List<File>> recoverSource(PendingCapture op) async {
+  if (op.kind == Capture.voice) {
+    return [if (await op.recording.exists()) op.recording];
+  }
+  final response = await ImagePicker().retrieveLostData();
+  if (response.exception != null) throw response.exception!;
+  return [for (final file in response.files ?? <XFile>[]) File(file.path)];
+}
