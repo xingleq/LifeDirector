@@ -16,6 +16,8 @@ class _PreviewRepository extends EntryRepository {
   Future<List<Entry>> list({
     bool trash = false,
     String query = '',
+    LabelFilter filter = const LabelFilter(),
+    DateTime? day,
     Entry? after,
     int limit = 40,
   }) async {
@@ -26,6 +28,7 @@ class _PreviewRepository extends EntryRepository {
       Entry.fromRow(row, [
         MediaItem('photo', photo, false, null),
         MediaItem('recording', File('test.m4a'), true, 73000),
+        MediaItem('video', File('test.mp4'), false, 38000, video: true),
         MediaItem('photo2', photo, false, null),
       ]),
     ];
@@ -49,9 +52,12 @@ void main() {
     await tester.pumpWidget(LifeDirectorApp(repository: repo));
     await tester.pumpAndSettle();
     expect(find.text('1 段录音 · 01:13'), findsOneWidget);
+    expect(find.text('2 张照片  ·  1 段视频 · 00:38'), findsOneWidget);
     await tester.tap(find.text('练习记录'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('播放录音'), findsOneWidget);
+    expect(find.text('管理附件'), findsOneWidget);
+    expect(find.text('播放视频'), findsOneWidget);
     expect(find.text('追加素材'), findsOneWidget);
     await tester.tap(find.byType(Image).hitTestable().first);
     await tester.pumpAndSettle();

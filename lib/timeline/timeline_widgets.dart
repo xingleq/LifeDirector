@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../data/journal.dart';
 import 'editor.dart';
 import 'media_widgets.dart';
+import 'recorder.dart';
+import '../style.dart';
 
 class TimelineCard extends StatelessWidget {
   const TimelineCard({
@@ -21,29 +23,25 @@ class TimelineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final note = entry.note;
-    final time = note.wallTime;
-    final today = DateTime.now();
-    final label = DateUtils.isSameDay(time, today)
+    final time = entry.note.wallTime;
+    final today = JournalDay.of(context);
+    final label = DateUtils.isSameDay(today, time)
         ? '今天'
         : DateUtils.isSameDay(time, DateUtils.addDaysToDate(today, -1))
         ? '昨天'
-        : const ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'][time.weekday -
-              1];
+        : '星期${'一二三四五六日'[time.weekday - 1]}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showDate)
             Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 14),
+              padding: const EdgeInsets.only(top: 10, bottom: 13),
               child: Row(
                 children: [
                   Text(
                     label,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.primary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -57,110 +55,241 @@ class TimelineCard extends StatelessWidget {
                 ],
               ),
             ),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 14,
-                  child: Stack(
-                    alignment: Alignment.topCenter,
-                    children: [
-                      VerticalDivider(width: 1, color: colors.outlineVariant),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18),
-                        child: Icon(
-                          Icons.circle,
-                          size: 9,
-                          color: colors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
+          Stack(
+            children: [
+              Positioned(
+                left: 4,
+                top: 10,
+                bottom: 0,
+                child: ColoredBox(
+                  color: colors.outlineVariant,
+                  child: const SizedBox(width: 1),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Material(
-                      color: const Color(0xff212421),
-                      borderRadius: BorderRadius.circular(18),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: onTap,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    clockText(time),
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                          color: colors.primary,
-                                        ),
-                                  ),
-                                  const Spacer(),
-                                  if (entry.hasDraft)
-                                    Text(
-                                      '有草稿',
-                                      style: theme.textTheme.labelSmall,
-                                    ),
-                                  const SizedBox(width: 6),
-                                  Icon(
-                                    entry.media.isEmpty
-                                        ? Icons.notes_rounded
-                                        : entry.media.any((m) => !m.audio)
-                                        ? Icons.photo_outlined
-                                        : Icons.mic_none,
-                                    color: colors.outline,
-                                    size: 17,
-                                  ),
-                                ],
-                              ),
-                              if (entry.media.isNotEmpty)
-                                MediaPreview(entry.media),
-                              if (note.title.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Text(
-                                    note.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              if (note.body.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Text(
-                                    note.body,
-                                    maxLines: 5,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      height: 1.6,
-                                    ),
-                                  ),
-                                ),
-                            ],
+              ),
+              Positioned(
+                left: 0,
+                top: 6,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const SizedBox.square(dimension: 9),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 18, bottom: 17),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          clockText(time),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            entry.labels,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                        if (entry.hasDraft)
+                          Text('有草稿', style: theme.textTheme.labelSmall),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Material(
+                      borderRadius: BorderRadius.circular(18),
+                      color:
+                          entry.media.isNotEmpty &&
+                              entry.media.every((m) => m.audio)
+                          ? colors.primaryContainer
+                          : colors.surfaceContainerLow,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(onTap: onTap, child: _Story(entry)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Story extends StatelessWidget {
+  const _Story(this.entry);
+  final Entry entry;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final visuals = entry.media.where((m) => !m.audio);
+    final image = visuals.firstOrNull;
+    final note = entry.note;
+    final voice = entry.media.where((m) => m.audio);
+    final video = entry.media.where((m) => m.video);
+    String summary(Iterable<MediaItem> items, String kind) {
+      final ms = items.fold<int>(0, (n, m) => n + (m.durationMs ?? 0));
+      return '${items.length} 段$kind · ${durationText(Duration(milliseconds: ms))}';
+    }
+
+    Widget copy(bool overlay) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (note.title.isNotEmpty)
+          Text(
+            note.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: overlay ? Colors.white : colors.onSurface,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        if (note.body.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: note.title.isEmpty ? 0 : 5),
+            child: Text(
+              note.body,
+              maxLines: overlay ? 2 : 5,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: overlay ? 13 : 15,
+                height: 1.5,
+                color: overlay ? Colors.white : colors.onSurface,
+              ),
+            ),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (image != null)
+          Stack(
+            children: [
+              Positioned.fill(
+                child: ColoredBox(
+                  color: const Color(0xff352d42),
+                  child: Cover(image, width: 900),
+                ),
+              ),
+              if (!note.isEmpty)
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Color(0x85160e1c),
+                          Color(0xe0000000),
+                        ],
                       ),
                     ),
                   ),
                 ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 168),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                image.video
+                                    ? Icons.play_circle_outline
+                                    : Icons.photo_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  [
+                                    if (visuals.length > video.length)
+                                      '${visuals.length - video.length} 张照片',
+                                    if (video.isNotEmpty) summary(video, '视频'),
+                                  ].join('  ·  '),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (!note.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 35),
+                          child: copy(true),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          )
+        else if (!note.isEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, voice.isEmpty ? 16 : 0),
+            child: copy(false),
+          ),
+        if (voice.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 15),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  child: const Icon(Icons.mic_none_rounded, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    summary(voice, '录音'),
+                    style: TextStyle(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                Icon(Icons.graphic_eq, color: colors.primary),
               ],
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -178,7 +307,7 @@ class EmptyTimeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(26, 12, 26, 104),
+      padding: const EdgeInsets.fromLTRB(26, 12, 26, 24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -191,9 +320,11 @@ class EmptyTimeline extends StatelessWidget {
           else
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 340),
-              child: const AspectRatio(
+              child: AspectRatio(
                 aspectRatio: 2,
-                child: CustomPaint(painter: _Dusk()),
+                child: CustomPaint(
+                  painter: Dusk(theme.brightness == Brightness.dark),
+                ),
               ),
             ),
           const SizedBox(height: 26),
@@ -233,12 +364,14 @@ class EmptyTimeline extends StatelessWidget {
 }
 
 // A quiet landscape in the viewfinder, drawn without any network assets.
-class _Dusk extends CustomPainter {
-  const _Dusk();
+class Dusk extends CustomPainter {
+  const Dusk(this.night, {this.seed = 18});
+  final int seed;
+  final bool night;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 320);
+    canvas.scale(size.width / 320, size.height / 160);
     const sky = Rect.fromLTWH(0, 0, 320, 160);
     final paint = Paint();
     canvas.save();
@@ -246,15 +379,22 @@ class _Dusk extends CustomPainter {
     canvas.drawRect(
       sky,
       paint
-        ..shader = const RadialGradient(
+        ..shader = RadialGradient(
           center: Alignment(.24, .04),
           radius: .74,
-          colors: [
-            Color(0xffc48f5c),
-            Color(0xff624e41),
-            Color(0xff303637),
-            Color(0xff202727),
-          ],
+          colors: night
+              ? const [
+                  Color(0xffdd9579),
+                  Color(0xff76528c),
+                  Color(0xff453361),
+                  Color(0xff25243f),
+                ]
+              : const [
+                  Color(0xffffd398),
+                  Color(0xfffaac79),
+                  Color(0xffce7762),
+                  Color(0xff965465),
+                ],
         ).createShader(sky),
     );
     paint.shader = null;
@@ -263,7 +403,7 @@ class _Dusk extends CustomPainter {
       24,
       paint..color = const Color(0xffffda99),
     );
-    final random = math.Random(18);
+    final random = math.Random(seed);
     for (var i = 0; i < 42; i++) {
       canvas.drawCircle(
         Offset(random.nextDouble() * 320, random.nextDouble() * 62),
@@ -282,7 +422,7 @@ class _Dusk extends CustomPainter {
       );
     }
 
-    ridge(const Color(0xff665142), const [
+    ridge(night ? const Color(0xff685077) : const Color(0xffad5b44), const [
       Offset(0, 64),
       Offset(72, 82),
       Offset(119, 61),
@@ -292,7 +432,7 @@ class _Dusk extends CustomPainter {
       Offset(265, 62),
       Offset(320, 77),
     ]);
-    ridge(const Color(0xff3a3832), const [
+    ridge(night ? const Color(0xff44385d) : const Color(0xff8c473f), const [
       Offset(0, 76),
       Offset(85, 98),
       Offset(121, 88),
@@ -301,7 +441,7 @@ class _Dusk extends CustomPainter {
       Offset(257, 90),
       Offset(320, 58),
     ]);
-    ridge(const Color(0xff222b29), const [
+    ridge(night ? const Color(0xff312947) : const Color(0xff663b39), const [
       Offset(0, 62),
       Offset(42, 81),
       Offset(75, 97),
@@ -310,7 +450,7 @@ class _Dusk extends CustomPainter {
       Offset(247, 114),
       Offset(320, 97),
     ]);
-    ridge(const Color(0xff19201f), const [
+    ridge(night ? const Color(0xff201e37) : const Color(0xff462e36), const [
       Offset(0, 104),
       Offset(59, 124),
       Offset(152, 141),
@@ -331,5 +471,6 @@ class _Dusk extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Dusk oldDelegate) => false;
+  bool shouldRepaint(Dusk oldDelegate) =>
+      oldDelegate.night != night || oldDelegate.seed != seed;
 }

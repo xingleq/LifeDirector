@@ -10,6 +10,8 @@ enum Source {
   camera('拍照', Icons.photo_camera_outlined, Capture.camera),
   gallery('相册', Icons.photo_library_outlined, Capture.gallery),
   voice('录音', Icons.mic_none_rounded, Capture.voice),
+  video('录像', Icons.videocam_outlined, Capture.video),
+  videoGallery('导入视频', Icons.video_library_outlined, Capture.videoGallery),
   text('文字', Icons.edit_note_rounded, null);
 
   const Source(this.label, this.icon, this.kind);
@@ -25,6 +27,7 @@ Future<Source?> selectSource(
 }) {
   return showModalBottomSheet<Source>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
     builder: (sheet) {
       final theme = Theme.of(sheet);
@@ -39,12 +42,13 @@ Future<Source?> selectSource(
                 style: theme.textTheme.titleLarge,
               ),
               const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                alignment: WrapAlignment.center,
                 children: [
                   for (final source in Source.values)
                     if (!append || source != Source.text)
-                      Expanded(
+                      SizedBox(
+                        width: (MediaQuery.sizeOf(context).width - 34) / 3,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(18),
                           onTap: () => Navigator.pop(sheet, source),
@@ -92,6 +96,14 @@ Future<Source?> selectSource(
 
 Future<List<File>> pickSource(BuildContext context, PendingCapture op) async {
   switch (op.kind) {
+    case Capture.video:
+    case Capture.videoGallery:
+      final video = await ImagePicker().pickVideo(
+        source: op.kind == Capture.video
+            ? ImageSource.camera
+            : ImageSource.gallery,
+      );
+      return [if (video != null) File(video.path)];
     case Capture.voice:
       final file = await recordVoice(context, op.recording);
       return [?file];

@@ -172,6 +172,76 @@ void main() {
     expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
   });
 
+  test('追加视频、重排、单独移除、恢复和永久删除保留原记录时间', () async {
+    final first = await repo.beginCapture(Capture.gallery);
+    await first.select([original]);
+    await repo.commitCapture(first, inspect: inspect);
+    final entry = (await repo.list()).single;
+    final image = entry.media.single;
+    await expectLater(
+      repo.setRemoved(entry.id, image.id, true),
+      throwsStateError,
+    );
+    final clip = await repo.beginCapture(Capture.video, entryId: entry.id);
+    await clip.select([second]);
+    await repo.commitCapture(clip, inspect: inspect);
+    final video = (await repo.attachments(entry.id)).last;
+    expect(video.video, isTrue);
+    expect(video.durationMs, 3210);
+    await repo.moveAttachment(entry.id, video.id, -1);
+    expect((await repo.attachments(entry.id)).first.id, video.id);
+    await repo.setRemoved(entry.id, video.id, true);
+    expect((await repo.list()).single.media.single.id, image.id);
+    expect(await video.file.exists(), isTrue);
+    await repo.setRemoved(entry.id, video.id, false);
+    expect((await repo.list()).single.media.first.id, video.id);
+    await repo.setRemoved(entry.id, image.id, true);
+    await repo.purgeAttachment(entry.id, image.id);
+    expect(await image.file.exists(), isFalse);
+    expect(await original.exists(), isTrue);
+    expect((await repo.list()).single.note.occurredAt, entry.note.occurredAt);
+  });
+
+  test('分类、组合标签、搜索及删除标签后记录仍在', () async {
+    final id = await repo.save(Note.at(DateTime.now(), title: '存档'));
+    final game = await repo.saveLabel(LabelKind.category, '游戏');
+    final end = await repo.saveLabel(LabelKind.tag, '通关');
+    final weekend = await repo.saveLabel(LabelKind.tag, '周末');
+    final filter = LabelFilter(category: game, tags: [end, weekend]);
+    await repo.organize(id, LabelFilter(category: game, tags: [end]));
+    expect(await repo.list(filter: filter), isEmpty);
+    await repo.organize(id, filter);
+    expect((await repo.list(filter: filter)).single.tags.length, 2);
+    expect((await repo.list(query: '游戏')).single.id, id);
+    await repo.saveLabel(LabelKind.tag, '结局', id: end.id);
+    expect((await repo.list(query: '结局')).single.id, id);
+    await repo.deleteLabel(LabelKind.tag, end.id);
+    await repo.deleteLabel(LabelKind.category, game.id);
+    final entry = (await repo.list()).single;
+    expect(entry.category, isNull);
+    expect(entry.tags.single, weekend);
+  });
+
+  test('月历和照片墙按原始日期取封面，跳过已移除附件和回收站', () async {
+    final op = await repo.beginCapture(Capture.gallery);
+    await op.select([original, second]);
+    await repo.commitCapture(op, inspect: inspect);
+    final day = DateTime.utc(2021, 6, 7);
+    final items = await repo.monthPhotos(day);
+    expect(items.length, 2);
+    final id = op.entryId;
+    Future<DayPreview?> preview() async =>
+        (await repo.monthDays(day))[day.millisecondsSinceEpoch];
+    expect((await preview())!.cover!.id, items.first.id);
+    await repo.setRemoved(id, items.first.id, true);
+    expect((await repo.monthPhotos(day)).single.id, items.last.id);
+    expect((await preview())!.cover!.id, items.last.id);
+    await repo.setTrashed(id, true);
+    expect(await preview(), isNull);
+    expect(await repo.monthPhotos(day), isEmpty);
+    expect((await repo.memories(0)).total, 0);
+  });
+
   test('无效拍摄时间回退，不将跨日时区错误归到前一天', () {
     expect(exifTime('2026:02:31 08:00:00', null), isNull);
     expect(exifTime(null, null), isNull);

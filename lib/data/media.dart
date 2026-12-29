@@ -1,23 +1,46 @@
 part of 'journal.dart';
 
 class MediaItem {
-  const MediaItem(this.id, this.file, this.audio, this.durationMs);
+  const MediaItem(
+    this.id,
+    this.file,
+    this.audio,
+    this.durationMs, {
+    this.video = false,
+    this.removed = false,
+  });
+  final bool video;
+  final bool removed;
+  bool get photo => !audio && !video;
+  factory MediaItem.fromRow(QueryRow row, File file) => MediaItem(
+    row.read('id'),
+    file,
+    row.read<String>('kind') == 'audio',
+    row.readNullable<int>('duration_ms'),
+    video: row.read<String>('kind') == 'video',
+    removed: row.readNullable<int>('removed_at') != null,
+  );
   final String id;
   final File file;
   final bool audio;
   final int? durationMs;
 }
 
-enum Capture { camera, gallery, voice }
+enum Capture { camera, gallery, voice, video, videoGallery }
 
 typedef Inspection = ({Note? taken, int? duration});
 typedef Inspector = Future<Inspection> Function(File, bool);
 
-Future<Inspection> inspectMedia(File file, bool audio) async {
+Future<Inspection> inspectMedia(
+  File file,
+  bool timed, {
+  bool video = false,
+}) async {
   const channel = MethodChannel('app.lifedirector.mobile/storage');
   final result = await channel.invokeMapMethod<String, dynamic>('inspect', {
     'path': file.path,
-    'audio': audio,
+    'timed': timed,
+    'video': video,
   });
   return (
     duration: result?['duration'] as int?,
@@ -181,7 +204,7 @@ extension MediaStorage on EntryRepository {
 
   Future<void> commitCapture(
     PendingCapture op, {
-    Inspector inspect = inspectMedia,
+    Inspector? inspect,
     void Function(int, int)? progress,
   }) async {
     final sources = jsonDecode(await op.manifest.readAsString()) as List;
@@ -199,6 +222,7 @@ extension MediaStorage on EntryRepository {
         p.join(_db.directory!.path, 'media'),
       ).create(recursive: true);
       final audio = op.kind == Capture.voice;
+      final video = op.kind == Capture.video || op.kind == Capture.videoGallery;
       final batch =
           <
             ({String id, String path, int size, String digest, Inspection info})
@@ -209,7 +233,9 @@ extension MediaStorage on EntryRepository {
         final file = _file(path);
         final input = source['source'] as String;
         final result = await _copyInBackground(input, file.path);
-        final info = await inspect(file, audio);
+        final info = inspect == null
+            ? await inspectMedia(file, audio || video, video: video)
+            : await inspect(file, audio || video);
         batch.add((
           id: id,
           path: path,
@@ -263,14 +289,23 @@ extension MediaStorage on EntryRepository {
             variables: [
               Variable(item.id),
               key,
-              Variable(audio ? 'audio' : 'photo'),
+              Variable(
+                audio
+                    ? 'audio'
+                    : video
+                    ? 'video'
+                    : 'photo',
+              ),
               Variable(item.path),
               Variable(item.size),
               Variable(item.digest),
               Variable<int>(item.info.duration),
               Variable<int>(
                 item.info.taken?.occurredAt ??
-                    (op.kind == Capture.gallery ? null : op.started.occurredAt),
+                    (op.kind == Capture.gallery ||
+                            op.kind == Capture.videoGallery
+                        ? null
+                        : op.started.occurredAt),
               ),
               Variable(now),
               Variable(position++),

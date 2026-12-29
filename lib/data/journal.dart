@@ -7,9 +7,13 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sql;
 import 'package:uuid/uuid.dart';
 
 part 'media.dart';
+part 'organization.dart';
+part 'backup.dart';
+part 'browse.dart';
 
 /// The same versioned SQL is used by Android and the schema regression tests.
 class JournalDatabase extends GeneratedDatabase {
@@ -25,7 +29,10 @@ class JournalDatabase extends GeneratedDatabase {
       if (root == null || root.isEmpty) {
         throw StateError('Missing storage path');
       }
-      file = File('$root/libraries/main/life.db');
+      file = await activeFile(
+        Directory(p.join(root, 'libraries')),
+        clean: true,
+      );
     }
     await file.parent.create(recursive: true);
     final schema = await rootBundle.loadString('docs/schema-v1.sql');
@@ -95,49 +102,88 @@ class Note {
 }
 
 class Entry {
-  Entry.fromRow(QueryRow row, this.media)
-    : id = row.read('id'),
-      note = Note.fromRow(row),
-      hasDraft = row.read<int>('has_draft') != 0;
+  Entry.fromRow(
+    QueryRow row,
+    this.media, {
+    this.category,
+    this.tags = const [],
+    this.hasRemoved = false,
+  }) : id = row.read('id'),
+       note = Note.fromRow(row),
+       hasDraft = row.read<int>('has_draft') != 0;
 
   final String id;
   final List<MediaItem> media;
   final Note note;
   final bool hasDraft;
+  final Label? category;
+  final List<Label> tags;
+  final bool hasRemoved;
+  String get labels => [
+    if (category != null) category!.name,
+    for (final tag in tags) '#${tag.name}',
+  ].join('  ');
 }
 
 class EntryRepository {
   EntryRepository(this._db);
-  final JournalDatabase _db;
+  JournalDatabase _db;
+  Future<void> close() => _db.close();
 
   Future<List<Entry>> _withMedia(List<QueryRow> rows) async {
     final items = <String, List<MediaItem>>{};
+    final removed = <String>{};
+    final categories = <String, Label>{};
+    final tags = <String, List<Label>>{};
     for (var start = 0; start < rows.length; start += 400) {
       final ids = rows
           .skip(start)
           .take(400)
           .map((r) => Variable(r.read<String>('id')))
           .toList();
+      final slots = List.filled(ids.length, '?').join(',');
+      final labels = await _db
+          .customSelect(
+            '''
+        SELECT e.id AS entry_id,c.id,c.name,1 AS category FROM entries e JOIN categories c ON e.category_id=c.id WHERE e.id IN ($slots)
+        UNION ALL
+        SELECT et.entry_id,t.id,t.name,0 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id IN ($slots) ORDER BY name
+      ''',
+            variables: [...ids, ...ids],
+          )
+          .get();
+      for (final row in labels) {
+        final key = row.read<String>('entry_id');
+        if (row.read<int>('category') == 1) {
+          categories[key] = _label(row);
+        } else {
+          (tags[key] ??= []).add(_label(row));
+        }
+      }
       final assets = await _db.customSelect('''
-        SELECT * FROM media_assets WHERE removed_at IS NULL
-        AND entry_id IN (${List.filled(ids.length, '?').join(',')})
+        SELECT * FROM media_assets WHERE entry_id IN ($slots)
         ORDER BY entry_id, position
       ''', variables: ids).get();
       for (final row in assets) {
         final key = row.read<String>('entry_id');
+        if (row.readNullable<int>('removed_at') != null) {
+          removed.add(key);
+          continue;
+        }
         (items[key] ??= []).add(
-          MediaItem(
-            row.read('id'),
-            _file(row.read('relative_path')),
-            row.read<String>('kind') == 'audio',
-            row.readNullable<int>('duration_ms'),
-          ),
+          MediaItem.fromRow(row, _file(row.read('relative_path'))),
         );
       }
     }
     return [
       for (final row in rows)
-        Entry.fromRow(row, items[row.read<String>('id')] ?? const []),
+        Entry.fromRow(
+          row,
+          items[row.read<String>('id')] ?? const [],
+          category: categories[row.read<String>('id')],
+          tags: tags[row.read<String>('id')] ?? const [],
+          hasRemoved: removed.contains(row.read<String>('id')),
+        ),
     ];
   }
 
@@ -157,6 +203,8 @@ class EntryRepository {
   Future<List<Entry>> list({
     bool trash = false,
     String query = '',
+    LabelFilter filter = const LabelFilter(),
+    DateTime? day,
     Entry? after,
     int limit = 40,
   }) async {
@@ -167,12 +215,24 @@ class EntryRepository {
       SELECT e.*, EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
       FROM entries e
       WHERE e.deleted_at IS ${trash ? 'NOT NULL' : 'NULL'}
-      ${term.isEmpty ? '' : 'AND (instr(lower(title), lower(?)) OR instr(lower(body), lower(?)))'}
+      ${day == null ? '' : 'AND $_wall >= ? AND $_wall < ?'}
+      ${filter.category == null ? '' : 'AND category_id=?'}
+      ${filter.tags.isEmpty ? '' : 'AND (SELECT count(*) FROM entry_tags et WHERE et.entry_id=e.id AND et.tag_id IN (${List.filled(filter.tags.length, "?").join(",")}))=?'}
+      ${term.isEmpty ? '' : 'AND (instr(lower(title), lower(?)) OR instr(lower(body), lower(?)) OR EXISTS(SELECT 1 FROM categories WHERE id=e.category_id AND instr(lower(name),lower(?))) OR EXISTS(SELECT 1 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id=e.id AND instr(lower(t.name),lower(?))))'}
       ${after == null ? '' : 'AND (occurred_at, id) < (?, ?)'}
       ORDER BY occurred_at DESC, id DESC LIMIT ?
     ''',
           variables: [
-            if (term.isNotEmpty) ...[Variable(term), Variable(term)],
+            if (day != null) ...[
+              Variable(_midnight(day)),
+              Variable(_midnight(day) + _dayMs),
+            ],
+            if (filter.category != null) Variable(filter.category!.id),
+            if (filter.tags.isNotEmpty) ...[
+              for (final t in filter.tags) Variable(t.id),
+              Variable(filter.tags.length),
+            ],
+            if (term.isNotEmpty) ...List.filled(4, Variable(term)),
             if (after != null) ...[
               Variable(after.note.occurredAt),
               Variable(after.id),

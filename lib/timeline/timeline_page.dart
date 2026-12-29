@@ -6,8 +6,13 @@ import 'package:flutter/services.dart';
 
 import '../data/journal.dart';
 import 'capture.dart';
+import '../style.dart';
+import 'calendar.dart';
+import 'memories.dart';
+import 'backup_page.dart';
 import 'editor.dart';
 import 'media_widgets.dart';
+import 'organize_page.dart';
 import 'timeline_widgets.dart';
 
 class TimelinePage extends StatefulWidget {
@@ -19,7 +24,7 @@ class TimelinePage extends StatefulWidget {
   State<TimelinePage> createState() => _TimelinePageState();
 }
 
-enum _Action { edit, append, trash, restore, purge }
+enum _Action { edit, append, trash, restore, purge, organize, attachments }
 
 class _TimelinePageState extends State<TimelinePage> {
   static const _page = 40;
@@ -38,11 +43,62 @@ class _TimelinePageState extends State<TimelinePage> {
   String? _progress;
   List<File>? _unwritten;
   int _request = 0;
+  LabelFilter _filter = const LabelFilter();
+
+  bool _month = false;
+  DateTime? _selected;
+  late DateTime _today;
+  bool _cinema = false;
+  int _position = 0;
+  FilmWindow? _window;
+  Map<int, DayPreview> _days = {};
+  DateTime get _focus => _selected ?? _today;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final today = JournalDay.of(context);
+    if (!_started || !DateUtils.isSameDay(_today, today)) {
+      _today = today;
+      _started = true;
+      _reload();
+    }
+  }
+
+  bool _started = false;
+
+  void _home() {
+    _month = false;
+    _selected = null;
+    _cinema = false;
+    _searching = false;
+    _search.clear();
+  }
+
+  void _pickDay(DateTime d) {
+    _selected = !_month && DateUtils.isSameDay(d, _selected) ? null : d;
+    _reload(reset: true);
+  }
+
+  void _toggleMonth() {
+    _month = !_month;
+    if (_month) {
+      _selected ??= _today;
+    } else {
+      _selected = null;
+    }
+    _reload(reset: true);
+  }
+
+  void _browse(int index) {
+    _cinema = true;
+    _position = index;
+    _reload();
+  }
 
   @override
   void initState() {
     super.initState();
-    _reload();
     if (!widget.trash && widget.repository.hasStorage) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _capture();
@@ -71,16 +127,36 @@ class _TimelinePageState extends State<TimelinePage> {
       _failed = false;
     });
     try {
+      if (_cinema) {
+        final window = await widget.repository.memories(_position);
+        if (!mounted || request != _request) return;
+        final draft = await widget.repository.draft(null);
+        if (!mounted || request != _request) return;
+        setState(() {
+          _window = window;
+          _position = window.index;
+          _loading = false;
+          _draft = draft != null;
+        });
+        return;
+      }
       final rows = await widget.repository.list(
+        day: _selected,
         trash: widget.trash,
         query: _search.text,
+        filter: _filter,
         after: append ? _entries.last : null,
         limit: limit + 1,
       );
+      if (!mounted || request != _request) return;
+      final days = widget.trash || append || _searching
+          ? _days
+          : await widget.repository.monthDays(_focus);
       final draft =
           !widget.trash && await widget.repository.draft(null) != null;
       if (!mounted || request != _request) return;
       setState(() {
+        _days = days;
         _draft = draft;
         if (!append) _entries.clear();
         _entries.addAll(rows.take(limit));
@@ -98,6 +174,12 @@ class _TimelinePageState extends State<TimelinePage> {
 
   void _toggleSearch() {
     setState(() => _searching = !_searching);
+    if (_searching && (_month || _selected != null || _cinema)) {
+      _selected = null;
+      _month = false;
+      _cinema = false;
+      _reload(reset: true);
+    }
     if (!_searching) {
       _search.clear();
       _reload(reset: true);
@@ -126,9 +208,9 @@ class _TimelinePageState extends State<TimelinePage> {
       );
       if (!mounted) return;
       if (saved == true) {
-        if (entry == null && _searching) {
-          _search.clear();
-          _searching = false;
+        if (entry == null) {
+          _home();
+          _filter = const LabelFilter();
         }
         _message('已保存到本机');
       }
@@ -223,6 +305,8 @@ class _TimelinePageState extends State<TimelinePage> {
       _pending = false;
       if (!mounted) return;
       if (!op.append) {
+        _home();
+        _filter = const LabelFilter();
         _search.clear();
         _searching = false;
       }
@@ -254,7 +338,50 @@ class _TimelinePageState extends State<TimelinePage> {
     }
   }
 
+  Future<void> _organize([Entry? entry]) async {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    final result = await Navigator.push<LabelFilter>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrganizePage(
+          widget.repository,
+          entry == null
+              ? _filter
+              : LabelFilter(category: entry.category, tags: entry.tags),
+          entry: entry?.id,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (entry == null && result != null) {
+      _filter = result;
+    } else if (_filter.active) {
+      final categories = await widget.repository.labels(LabelKind.category);
+      final tags = await widget.repository.labels(LabelKind.tag);
+      if (!mounted) return;
+      _filter = LabelFilter(
+        category: categories
+            .where((c) => c.id == _filter.category?.id)
+            .firstOrNull,
+        tags: tags.where((t) => _filter.tags.any((s) => s.id == t.id)).toList(),
+      );
+    }
+    await _reload(reset: entry == null);
+  }
+
   Future<void> _apply(Entry entry, _Action action) async {
+    if (action == _Action.organize) return _organize(entry);
+    if (action == _Action.attachments) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AttachmentsPage(widget.repository, entry),
+        ),
+      );
+      if (mounted) await _reload();
+      return;
+    }
     if (action == _Action.edit) return _edit(entry);
     if (action == _Action.append) return _choose(entry);
     final purge = action == _Action.purge;
@@ -319,6 +446,16 @@ class _TimelinePageState extends State<TimelinePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (entry.labels.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              entry.labels,
+                              style: TextStyle(
+                                color: Theme.of(sheet).colorScheme.primary,
+                              ),
+                            ),
+                          ),
                         if (note.title.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -339,6 +476,23 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
               const SizedBox(height: 20),
               const Divider(),
+              if (!widget.trash)
+                Wrap(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(sheet, _Action.organize),
+                      icon: const Icon(Icons.sell_outlined, size: 18),
+                      label: const Text('分类与标签'),
+                    ),
+                    if (entry.media.isNotEmpty || entry.hasRemoved)
+                      TextButton.icon(
+                        onPressed: () =>
+                            Navigator.pop(sheet, _Action.attachments),
+                        icon: const Icon(Icons.attach_file, size: 18),
+                        label: const Text('管理附件'),
+                      ),
+                  ],
+                ),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -389,10 +543,17 @@ class _TimelinePageState extends State<TimelinePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final root = !widget.trash && !_searching;
     return PopScope(
-      canPop: !_searching,
+      canPop: !_searching && !_cinema && _selected == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _searching) _toggleSearch();
+        if (popped) return;
+        if (_searching) {
+          _toggleSearch();
+        } else {
+          _home();
+          _reload(reset: true);
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -402,7 +563,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   autofocus: true,
                   controller: _search,
                   decoration: const InputDecoration(
-                    hintText: '搜索标题和正文',
+                    hintText: '搜索文字、分类或标签',
                     border: InputBorder.none,
                   ),
                   onChanged: (_) {
@@ -418,11 +579,7 @@ class _TimelinePageState extends State<TimelinePage> {
               ? const Text('回收站')
               : Row(
                   children: [
-                    Icon(
-                      Icons.movie_filter_outlined,
-                      size: 20,
-                      color: colors.primary,
-                    ),
+                    const LifeMark(),
                     const SizedBox(width: 9),
                     Flexible(
                       child: FittedBox(
@@ -440,13 +597,22 @@ class _TimelinePageState extends State<TimelinePage> {
                   ],
                 ),
           actions: [
+            if (root && !_cinema)
+              IconButton(
+                tooltip: '分类与标签',
+                onPressed: _capturing ? null : () => _organize(),
+                icon: Icon(
+                  Icons.tune,
+                  color: _filter.active ? colors.primary : null,
+                ),
+              ),
             if (!widget.trash)
               IconButton(
                 tooltip: _searching ? '关闭搜索' : '搜索',
                 onPressed: _toggleSearch,
                 icon: Icon(_searching ? Icons.close : Icons.search),
               ),
-            if (!widget.trash && !_searching)
+            if (root && !_cinema)
               IconButton(
                 tooltip: '回收站',
                 onPressed: () async {
@@ -461,6 +627,29 @@ class _TimelinePageState extends State<TimelinePage> {
                   if (mounted) _reload();
                 },
                 icon: const Icon(Icons.delete_outline),
+              ),
+            if (root && !_cinema && widget.repository.hasStorage)
+              IconButton(
+                tooltip: '数据与备份',
+                icon: const Icon(Icons.shield_outlined),
+                onPressed: _capturing || _pending
+                    ? null
+                    : () async {
+                        ScaffoldMessenger.of(context).clearSnackBars();
+                        await Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BackupPage(widget.repository),
+                          ),
+                        );
+                        if (!mounted) return;
+                        _filter = const LabelFilter();
+                        _home();
+                        _position = 0;
+                        _window = null;
+                        _days = {};
+                        await _reload(reset: true);
+                      },
               ),
             const SizedBox(width: 8),
           ],
@@ -502,80 +691,229 @@ class _TimelinePageState extends State<TimelinePage> {
                   ],
                 ),
               )
-            : null,
-        floatingActionButton: widget.trash || _capturing || _pending
+            : !root
             ? null
-            : FloatingActionButton.extended(
-                onPressed: () => _choose(),
-                icon: const Icon(Icons.add),
-                label: Text(_draft ? '记录 · 有草稿' : '记录'),
-              ),
-        body: SafeArea(
-          child: CustomScrollView(
-            controller: _scroll,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              if (!_searching && !widget.trash)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-                    child: Text(
-                      '生活时间线',
-                      style: theme.textTheme.headlineLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
+            : Material(
+                color: colors.surfaceContainerLow,
+                child: SafeArea(
+                  top: false,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: colors.outlineVariant),
                       ),
                     ),
-                  ),
-                ),
-              if (_entries.isEmpty && !_loading && !_failed)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyTimeline(
-                    trash: widget.trash,
-                    searching: _search.text.trim().isNotEmpty,
-                  ),
-                ),
-              SliverList.builder(
-                itemCount: _entries.length,
-                itemBuilder: (context, index) {
-                  final entry = _entries[index];
-                  final start =
-                      index == 0 ||
-                      !DateUtils.isSameDay(
-                        entry.note.wallTime,
-                        _entries[index - 1].note.wallTime,
-                      );
-                  return TimelineCard(
-                    entry: entry,
-                    showDate: start,
-                    onTap: () {
-                      if (!_capturing) _detail(entry);
-                    },
-                  );
-                },
-              ),
-              if (_entries.isNotEmpty || _loading || _failed)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 100),
-                    child: Center(
-                      child: _loading
-                          ? const CircularProgressIndicator()
-                          : _failed
-                          ? TextButton(
-                              onPressed: () => _reload(),
-                              child: const Text('读取失败，点击重试'),
-                            )
-                          : _more
-                          ? TextButton(
-                              onPressed: () => _reload(append: true),
-                              child: const Text('更早的记录'),
-                            )
-                          : const SizedBox.shrink(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _Tab('手记', Icons.menu_book_rounded, !_cinema, () {
+                          _home();
+                          _reload(reset: true);
+                        }),
+                        Flexible(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(17),
+                              ),
+                              minimumSize: const Size(76, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            onPressed: _capturing ? null : () => _choose(),
+                            icon: const Icon(Icons.add, size: 24),
+                            label: Text(
+                              _draft ? '记录 · 有草稿' : '记录',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                        _Tab('回忆', Icons.movie_filter_outlined, _cinema, () {
+                          if (!_cinema) _browse(_position);
+                        }),
+                      ],
                     ),
                   ),
                 ),
+              ),
+        body: _cinema
+            ? _failed
+                  ? Center(
+                      child: TextButton(
+                        onPressed: () => _browse(_position),
+                        child: const Text('读取失败，点击重试'),
+                      ),
+                    )
+                  : _window == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Memories(
+                      window: _window!,
+                      onSelect: _browse,
+                      onOpen: (entry) {
+                        if (!_capturing && !_loading) _detail(entry);
+                      },
+                    )
+            : SafeArea(
+                child: CustomScrollView(
+                  controller: _scroll,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    if (root)
+                      SliverToBoxAdapter(
+                        child: JournalCalendar(
+                          focus: _focus,
+                          month: _month,
+                          selected: _selected != null,
+                          days: _days,
+                          onDay: _pickDay,
+                          onMonth: _pickDay,
+                          toggle: _toggleMonth,
+                          photos: () => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  PhotoWall(widget.repository, _focus),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (root && _selected != null)
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          title: Text(dateText(_focus)),
+                          trailing: TextButton(
+                            onPressed: () {
+                              _selected = null;
+                              _month = false;
+                              _reload(reset: true);
+                            },
+                            child: const Text('全部日期'),
+                          ),
+                        ),
+                      ),
+                    if (_filter.active)
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          title: Text(
+                            _filter.summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () => _organize(),
+                          trailing: IconButton(
+                            tooltip: '清除筛选',
+                            onPressed: () {
+                              _filter = const LabelFilter();
+                              _reload(reset: true);
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                      ),
+                    if (_entries.isEmpty && !_loading && !_failed)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _selected != null
+                            ? Center(
+                                child: Text(
+                                  _filter.active ? '当天没有匹配的记录' : '这一天还没有记录',
+                                ),
+                              )
+                            : EmptyTimeline(
+                                trash: widget.trash,
+                                searching:
+                                    _filter.active ||
+                                    _search.text.trim().isNotEmpty,
+                              ),
+                      ),
+                    SliverList.builder(
+                      itemCount: _entries.length,
+                      itemBuilder: (context, index) {
+                        final entry = _entries[index];
+                        final start =
+                            index == 0 ||
+                            !DateUtils.isSameDay(
+                              entry.note.wallTime,
+                              _entries[index - 1].note.wallTime,
+                            );
+                        return TimelineCard(
+                          entry: entry,
+                          showDate: start && _selected == null,
+                          onTap: () {
+                            if (!_capturing) _detail(entry);
+                          },
+                        );
+                      },
+                    ),
+                    if (_entries.isNotEmpty || _loading || _failed)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12, bottom: 26),
+                          child: Center(
+                            child: _loading
+                                ? const CircularProgressIndicator()
+                                : _failed
+                                ? TextButton(
+                                    onPressed: () => _reload(),
+                                    child: const Text('读取失败，点击重试'),
+                                  )
+                                : _more
+                                ? TextButton(
+                                    onPressed: () => _reload(append: true),
+                                    child: const Text('更早的记录'),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab(this.label, this.icon, this.selected, this.onTap);
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = selected ? colors.primary : colors.onSurfaceVariant;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: SizedBox(
+          width: 64,
+          height: 54,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: ink, size: 22),
+              const SizedBox(height: 2),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

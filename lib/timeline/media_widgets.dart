@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
 
 import '../data/journal.dart';
 import 'recorder.dart';
@@ -27,81 +29,80 @@ class _Photo extends StatelessWidget {
   }
 }
 
-class MediaPreview extends StatelessWidget {
-  const MediaPreview(this.items, {super.key});
-  final List<MediaItem> items;
+class Cover extends StatefulWidget {
+  const Cover(this.item, {super.key, this.width = 640});
+  final MediaItem item;
+  final int width;
+  @override
+  State<Cover> createState() => _CoverState();
+}
+
+class _CoverState extends State<Cover> {
+  late Future<Uint8List?> _frame;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(Cover old) {
+    super.didUpdateWidget(old);
+    if (old.item.file.path != widget.item.file.path ||
+        old.item.video != widget.item.video) {
+      _load();
+    }
+  }
+
+  void _load() {
+    if (widget.item.video) {
+      _frame = const MethodChannel(
+        'app.lifedirector.mobile/storage',
+      ).invokeMethod<Uint8List>('videoCover', {'path': widget.item.file.path});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final photos = items.where((m) => !m.audio).toList();
-    final audio = items.where((m) => m.audio).toList();
-    final total = audio.fold<int>(0, (sum, m) => sum + (m.durationMs ?? 0));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (photos.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
-                aspectRatio: photos.length == 1
-                    ? 1.72
-                    : photos.length == 2
-                    ? 2
-                    : 3,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < photos.length && i < 3; i++) ...[
-                      if (i > 0) const SizedBox(width: 3),
-                      Expanded(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            _Photo(photos[i]),
-                            if (i == 2 && photos.length > 3)
-                              ColoredBox(
-                                color: Colors.black45,
-                                child: Center(
-                                  child: Text(
-                                    '+${photos.length - 3}',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleLarge,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (audio.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.graphic_eq,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    '${audio.length} 段录音 · ${durationText(Duration(milliseconds: total))}',
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+    final item = widget.item;
+    final colors = Theme.of(context).colorScheme;
+    final fallback = ColoredBox(
+      color: colors.primaryContainer,
+      child: Center(
+        child: Icon(
+          item.video ? Icons.movie_outlined : Icons.broken_image_outlined,
+          color: colors.primary,
+        ),
+      ),
+    );
+    if (item.video) {
+      return FutureBuilder<Uint8List?>(
+        key: ValueKey(item.file.path),
+        future: _frame,
+        builder: (_, s) => s.hasData
+            ? Image.memory(
+                s.requireData!,
+                fit: BoxFit.cover,
+                cacheWidth: widget.width,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      );
+    }
+    return Image.file(
+      item.file,
+      fit: BoxFit.cover,
+      cacheWidth: widget.width,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
+}
+
+void showPhotos(BuildContext context, List<MediaItem> photos, int index) {
+  Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => _Gallery(photos, index)),
+  );
 }
 
 class MediaContent extends StatefulWidget {
@@ -243,7 +244,7 @@ class _MediaContentState extends State<MediaContent>
 
   @override
   Widget build(BuildContext context) {
-    final photos = widget.items.where((m) => !m.audio).toList();
+    final photos = widget.items.where((m) => m.photo).toList();
     return ListView.builder(
       shrinkWrap: true,
       itemCount: widget.items.length + 1,
@@ -254,6 +255,31 @@ class _MediaContentState extends State<MediaContent>
           padding: const EdgeInsets.only(top: 12),
           child: item.audio
               ? _audio(item)
+              : item.video
+              ? ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  tileColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                  leading: const Icon(Icons.play_circle_fill_rounded, size: 36),
+                  title: const Text('播放视频'),
+                  trailing: Text(
+                    durationText(Duration(milliseconds: item.durationMs ?? 0)),
+                  ),
+                  onTap: _loading
+                      ? null
+                      : () {
+                          _player?.pause();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => _Movie(item),
+                            ),
+                          );
+                        },
+                )
               : InkWell(
                   onTap: () {
                     _player?.pause();
@@ -273,6 +299,115 @@ class _MediaContentState extends State<MediaContent>
       },
     );
   }
+}
+
+class _Movie extends StatefulWidget {
+  const _Movie(this.item);
+  final MediaItem item;
+  @override
+  State<_Movie> createState() => _MovieState();
+}
+
+class _MovieState extends State<_Movie> {
+  late final _player = VideoPlayerController.file(widget.item.file);
+  bool _error = false;
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      await _player.initialize();
+      if (mounted) await _player.play();
+    } catch (_) {
+      if (mounted) setState(() => _error = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      title: const Text('视频'),
+    ),
+    body: SafeArea(
+      child: ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: _player,
+        builder: (context, v, _) {
+          if (v.hasError || _error) {
+            return const Center(
+              child: Text(
+                '无法播放，请检查文件或视频编码',
+                style: TextStyle(color: Colors.white),
+              ),
+            );
+          }
+          if (!v.isInitialized) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          void toggle() {
+            v.isPlaying ? _player.pause() : _player.play();
+          }
+
+          return Column(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: toggle,
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: v.aspectRatio,
+                      child: VideoPlayer(_player),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 16, 12),
+                child: Row(
+                  children: [
+                    IconButton(
+                      color: Colors.white,
+                      onPressed: toggle,
+                      tooltip: v.isPlaying ? '暂停' : '播放',
+                      icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+                    ),
+                    Expanded(
+                      child: VideoProgressIndicator(
+                        _player,
+                        allowScrubbing: true,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 20,
+                          horizontal: 12,
+                        ),
+                        colors: VideoProgressColors(
+                          playedColor: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${durationText(v.position)} / ${durationText(v.duration)}',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 class _Gallery extends StatefulWidget {
@@ -299,6 +434,7 @@ class _GalleryState extends State<_Gallery> {
     backgroundColor: Colors.black,
     appBar: AppBar(
       backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
       title: Text('${_index + 1} / ${widget.photos.length}'),
     ),
     body: PageView.builder(

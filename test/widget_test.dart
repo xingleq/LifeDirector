@@ -28,6 +28,28 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('在详情新建分类、添加标签，再筛选时间线', (tester) async {
+    await repository.save(Note.at(DateTime.now(), title: '游戏记录'));
+    await repository.save(Note.at(DateTime.now(), title: '其他记录'));
+    await launch(tester);
+    await tap(tester, find.text('游戏记录'));
+    await tap(tester, find.text('分类与标签'));
+    await tap(tester, find.text('新建分类'));
+    await tester.enterText(find.byType(TextFormField), '休闲');
+    await tap(tester, find.text('新建'));
+    await tap(tester, find.text('新建标签'));
+    await tester.enterText(find.byType(TextFormField), '通关');
+    await tap(tester, find.text('新建'));
+    await tap(tester, find.text('保存分类与标签'));
+    expect(find.text('休闲  #通关'), findsOneWidget);
+    await tap(tester, find.byTooltip('分类与标签'));
+    await tap(tester, find.text('通关'));
+    await tap(tester, find.text('应用筛选'));
+    expect(find.text('其他记录'), findsNothing);
+    await tap(tester, find.byTooltip('清除筛选'));
+    expect(find.text('其他记录'), findsOneWidget);
+  });
+
   testWidgets('启动后直接显示中文时间线，草稿不进时间线且可继续', (tester) async {
     await launch(tester);
     expect(find.text('还没有记录'), findsOneWidget);
@@ -39,6 +61,8 @@ void main() {
     expect(find.text('拍照'), findsOneWidget);
     expect(find.text('相册'), findsOneWidget);
     expect(find.text('录音'), findsOneWidget);
+    expect(find.text('录像'), findsOneWidget);
+    expect(find.text('导入视频'), findsOneWidget);
     await tap(tester, find.text('文字'));
     final done = find.widgetWithText(FilledButton, '完成');
     expect(tester.widget<FilledButton>(done).onPressed, isNull);
