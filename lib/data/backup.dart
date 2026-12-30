@@ -2,53 +2,32 @@ part of 'journal.dart';
 
 const _storage = MethodChannel('app.lifedirector.mobile/storage');
 const _picker = MethodChannel('app.lifedirector.mobile/backup');
-final _libraryName = RegExp(r'^(main|restore-[0-9a-f-]{36})$');
-File _pointer(Directory libraries) =>
-    File(p.join(libraries.parent.path, 'active'));
 
-Future<({String current, String? previous})> _active(
-  Directory libraries,
-) async {
-  final file = _pointer(libraries);
-  if (!await file.exists()) return (current: 'main', previous: null);
-  final data = jsonDecode(await file.readAsString());
-  final current = data['current'] as String;
-  final previous = data['previous'] as String?;
-  if (!_libraryName.hasMatch(current) ||
-      previous == current ||
-      previous != null && !_libraryName.hasMatch(previous)) {
-    throw const FormatException('无效的资料库标识');
-  }
-  return (current: current, previous: previous);
-}
-
-Future<File> activeFile(Directory libraries, {bool clean = false}) async {
-  final names = await _active(libraries);
-  final file = File(p.join(libraries.path, names.current, 'life.db'));
-  if (await _pointer(libraries).exists() && !await file.exists()) {
-    throw StateError('资料库不存在');
-  }
-  if (clean && await libraries.exists()) {
-    await for (final dir in libraries.list(followLinks: false)) {
-      final name = p.basename(dir.path);
-      if (dir is Directory &&
-          name != names.current &&
-          name != names.previous &&
-          (RegExp(r'^export-[a-f0-9-]{36}$').hasMatch(name) ||
-              name.startsWith('restore-') && _libraryName.hasMatch(name))) {
-        try {
-          await dir.delete(recursive: true);
-        } on FileSystemException {
-          /* Retry after restart. */
-        }
-      }
-    }
-  }
-  return file;
-}
+const _draftQuery =
+    'SELECT slot,occurred_at,offset_minutes,title,body FROM text_drafts ORDER BY slot';
+String _draftDigest(Iterable<Map<String, dynamic>> rows) => sha256
+    .convert(
+      utf8.encode(
+        jsonEncode(
+          rows
+              .map(
+                (r) => [
+                  r['slot'],
+                  r['occurred_at'],
+                  r['offset_minutes'],
+                  r['title'],
+                  r['body'],
+                ],
+              )
+              .toList(),
+        ),
+      ),
+    )
+    .toString();
 
 class BackupInfo {
-  BackupInfo(this.manifest);
+  BackupInfo(this.manifest, this._drafts);
+  final String _drafts;
   final Map<String, dynamic> manifest;
   int get count => manifest['records'];
   int get files => (manifest['files'] as List).length - 1;
@@ -140,7 +119,7 @@ Future<BackupInfo> _snapshotInfo(
     } else {
       await _writeOnce(manifest, info);
     }
-    return BackupInfo(info);
+    return BackupInfo(info, _draftDigest(db.select(_draftQuery)));
   } finally {
     db.close();
     expected.close();
@@ -154,11 +133,25 @@ Future<BackupInfo> _inspectSnapshot(
 ) => Isolate.run(() => _snapshotInfo(path, schema, restoring: restoring));
 
 class BackupStatus {
-  const BackupStatus(this.bytes, this.last, this.changes, this.hasPrevious);
+  const BackupStatus(
+    this.bytes,
+    this.last,
+    this.changes,
+    this.hasPrevious,
+    this.draftsChanged,
+  );
+  final bool draftsChanged;
   final int bytes;
   final DateTime? last;
   final Map<String, int> changes;
   final bool hasPrevious;
+  bool reminderDue(DateTime today, int days) {
+    if (days <= 0 || (!draftsChanged && changes.isEmpty)) return false;
+    final verified = last;
+    if (verified == null) return true;
+    DateTime date(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+    return date(today).difference(date(verified)).inDays >= days;
+  }
 }
 
 extension LibraryBackups on EntryRepository {
@@ -181,6 +174,7 @@ extension LibraryBackups on EntryRepository {
           'SELECT coalesce(sum(byte_size),0) AS bytes FROM media_assets',
         )
         .getSingle();
+    final drafts = await _db.customSelect(_draftQuery).get();
     return BackupStatus(
       bytes.read<int>('bytes'),
       state == null ? null : DateTime.fromMillisecondsSinceEpoch(state['time']),
@@ -190,11 +184,50 @@ extension LibraryBackups on EntryRepository {
               .read<int>('n'),
       },
       (await _active(_libraries)).previous != null,
+      state?['drafts'] == null
+          ? drafts.isNotEmpty
+          : state['drafts'] != _draftDigest(drafts.map((row) => row.data)),
     );
   }
 
   Future<void> _ready() async {
     if (await pendingCapture() != null) throw StateError('请先处理尚未保存的素材');
+  }
+
+  // All files stay in place. Include drafts' parent entries, trash and removed assets.
+  Future<({int total, int missing, int damaged})> checkLibrary({
+    void Function(int, int)? progress,
+    bool Function()? cancelled,
+  }) async {
+    await _ready();
+    final check = await _db.customSelect('PRAGMA integrity_check').get();
+    if (check.length != 1 ||
+        check.single.data.values.first != 'ok' ||
+        (await _db.customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
+      throw const FormatException('数据库完整性检查失败');
+    }
+    final files = await _db
+        .customSelect(
+          'SELECT relative_path,byte_size,sha256 FROM media_assets ORDER BY id',
+        )
+        .get();
+    var missing = 0, damaged = 0, done = 0;
+    for (final row in files) {
+      if (cancelled?.call() == true) throw const CheckCancelled();
+      final file = _file(row.read<String>('relative_path'));
+      try {
+        if (!await file.exists()) {
+          missing++;
+        } else if (await file.length() != row.read<int>('byte_size') ||
+            await _fileHash(file, cancelled) != row.read<String>('sha256')) {
+          damaged++;
+        }
+      } on FileSystemException {
+        damaged++;
+      }
+      progress?.call(++done, files.length);
+    }
+    return (total: files.length, missing: missing, damaged: damaged);
   }
 
   Future<BackupInfo?> exportBackup(
@@ -203,12 +236,13 @@ extension LibraryBackups on EntryRepository {
   }) async {
     await _ready();
     if (password.isEmpty) throw ArgumentError('请输入密码');
+    await ensureSpace(await File(p.join(_home.path, 'life.db')).length());
     final uri = await _picker.invokeMethod<String>('choose', {
       'name': 'LifeDirector-${DateTime.now().millisecondsSinceEpoch}.tar.age',
     });
     if (uri == null) return null;
     final temp = await Directory(
-      p.join(_libraries.path, 'export-${const Uuid().v4()}'),
+      p.join(_libraries.path, 'snapshot-${const Uuid().v4()}'),
     ).create();
     try {
       progress?.call('正在检查数据库快照…');
@@ -228,6 +262,7 @@ extension LibraryBackups on EntryRepository {
       await _storage.invokeMethod<void>('verify', args);
       await _writeOnce(_exportState, {
         'revision': info.revision,
+        'drafts': info._drafts,
         'time': DateTime.now().millisecondsSinceEpoch,
       });
       return info;
@@ -245,41 +280,39 @@ extension LibraryBackups on EntryRepository {
     if ((await _active(_libraries)).previous != null) {
       throw StateError('请先处理上次保留的旧库');
     }
-    final uri = await _picker.invokeMethod<String>('choose');
-    if (uri == null) return false;
-    final stage = await Directory(
-      p.join(_libraries.path, 'restore-${const Uuid().v4()}'),
-    ).create();
-    try {
-      progress?.call('正在解密并核对全部附件…');
-      await _storage.invokeMethod<void>('read', {
-        'folder': stage.path,
-        'uri': uri,
-        'password': password,
-      });
-      progress?.call('正在校验数据库和文件清单…');
-      final info = await _inspectSnapshot(stage.path, _db._schema, true);
-      if (!await confirm(info)) return false;
-      progress?.call('正在切换资料库…');
-      await File(p.join(stage.path, 'manifest.json')).delete();
-      await _switch(stage);
-      return true;
-    } finally {
-      if (_home.path != stage.path) await _discardTemp(stage);
+    if (!await _pointer(_libraries).exists() &&
+        p.basename(_home.path) == 'main') {
+      await _writeOnce(_pointer(_libraries), {'current': 'main'});
     }
+    return _importBackup(_libraries, password, confirm, _switch, progress);
   }
 
-  Future<void> _discardTemp(Directory dir) async {
-    try {
-      await dir.delete(recursive: true);
-    } on FileSystemException {
-      /* cleaned on next startup */
+  Future<List<LocalLibrary>> otherLibraries() async {
+    final active = await _active(_libraries);
+    return localLibraries(
+      _libraries,
+      excluding: {active.current, ?active.previous},
+    );
+  }
+
+  Future<void> openOtherLibrary(String name) async {
+    await _ready();
+    final active = await _active(_libraries);
+    if (active.previous != null ||
+        name == active.current ||
+        !_libraryName.hasMatch(name) ||
+        await _inspectLibrary(_database(_libraries, name)) == null) {
+      throw StateError('无法切换资料库');
     }
+    await _switch(Directory(p.join(_libraries.path, name)));
   }
 
   Future<void> _switch(Directory dir) async {
     final file = File(p.join(dir.path, 'life.db'));
-    if (!await file.exists()) throw StateError('资料库不存在');
+    if (!await _plainFile(file)) throw StateError('资料库不存在');
+    if ((await _active(_libraries)).current != p.basename(_home.path)) {
+      throw StateError('当前资料库已变化');
+    }
     final old = _db;
     // The staging file has its own executor. Both must stay open until
     // the pointer rename succeeds, otherwise a failed switch loses the UI.
@@ -311,22 +344,94 @@ extension LibraryBackups on EntryRepository {
   Future<void> previousLibrary({required bool remove}) async {
     await _ready();
     final active = await _active(_libraries);
-    if (active.previous == null) throw StateError('无旧库');
+    if (active.current != p.basename(_home.path) ||
+        !await _plainFile(_database(_libraries, active.current))) {
+      throw StateError('当前资料库已变化');
+    }
+    if (active.previous == null) {
+      if (remove) return;
+      throw StateError('无旧库');
+    }
     final dir = Directory(p.join(_libraries.path, active.previous!));
     if (remove) {
-      // Unlink the old library from the rollback menu before deleting files.
-      final retired = await dir.rename(
-        p.join(_libraries.path, 'export-${const Uuid().v4()}'),
-      );
-      try {
-        await _writeOnce(_pointer(_libraries), {'current': active.current});
-      } catch (_) {
-        await retired.rename(dir.path);
-        rethrow;
+      // Only the user-confirmed directory can enter the retired namespace.
+      // Retry also works if an earlier rename succeeded before interruption.
+      final type = await FileSystemEntity.type(dir.path, followLinks: false);
+      Directory? retired;
+      if (type == FileSystemEntityType.directory) {
+        retired = await dir.rename(
+          p.join(_libraries.path, 'retired-${const Uuid().v4()}'),
+        );
+      } else if (type != FileSystemEntityType.notFound) {
+        throw StateError('旧库路径异常');
       }
-      await _discardTemp(retired);
+      await _writeOnce(_pointer(_libraries), {'current': active.current});
+      if (retired != null) await _discardTemp(retired);
     } else {
       await _switch(dir);
     }
+  }
+}
+
+class CheckCancelled implements Exception {
+  const CheckCancelled();
+}
+
+Future<String> _fileHash(File file, bool Function()? cancelled) async {
+  // Check between blocks, including within a single long video.
+  final blocks = file.openRead().map((block) {
+    if (cancelled?.call() == true) throw const CheckCancelled();
+    return block;
+  });
+  return (await sha256.bind(blocks).single).toString();
+}
+
+Future<bool> recoverBackup(
+  Directory root,
+  String password,
+  Future<bool> Function(BackupInfo) confirm, {
+  void Function(String)? progress,
+}) => _importBackup(
+  root,
+  password,
+  confirm,
+  (dir) => recoverLocalLibrary(root, p.basename(dir.path)),
+  progress,
+);
+
+Future<bool> _importBackup(
+  Directory root,
+  String password,
+  Future<bool> Function(BackupInfo) confirm,
+  Future<void> Function(Directory) activate,
+  void Function(String)? progress,
+) async {
+  if (password.isEmpty) throw ArgumentError('请输入密码');
+  final uri = await _picker.invokeMethod<String>('choose');
+  if (uri == null) return false;
+  final id = const Uuid().v4();
+  final stage = await Directory(
+    p.join(root.path, 'incoming-$id'),
+  ).create(recursive: true);
+  try {
+    progress?.call('正在解密并核对全部附件…');
+    await _storage.invokeMethod<void>('read', {
+      'folder': stage.path,
+      'uri': uri,
+      'password': password,
+    });
+    progress?.call('正在校验数据库和文件清单…');
+    final schema = await rootBundle.loadString('docs/schema-v1.sql');
+    final info = await _inspectSnapshot(stage.path, schema, true);
+    if (!await confirm(info)) return false;
+    progress?.call('正在切换资料库…');
+    await File(p.join(stage.path, 'manifest.json')).delete();
+    // From this point the directory is a verified, confirmed candidate.
+    // Even a failed pointer update must not delete it or the old library.
+    final ready = await stage.rename(p.join(root.path, 'restore-$id'));
+    await activate(ready);
+    return true;
+  } finally {
+    if (await stage.exists()) await _discardTemp(stage);
   }
 }

@@ -38,6 +38,10 @@ migrate_working_dir/
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.dpapi
+key.properties
 *.db
 *.db-*
 *.sqlite*

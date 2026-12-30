@@ -76,6 +76,39 @@ void main() {
     await repo.close();
     await dir.delete(recursive: true);
   });
+  test('主库无法打开时可在独立目录恢复，失败取消均不改原库', () async {
+    await repo.save(Note.at(DateTime(2026), title: '备份中的手记'));
+    await Directory(p.join(libraries.path, 'main', 'media')).create();
+    await repo.exportBackup(password);
+    await repo.save(Note.at(DateTime(2026, 2), title: '之后追加'));
+    await repo.close();
+    final marker = File(p.join(dir.path, 'active'));
+    await marker.writeAsString('broken');
+    await expectLater(
+      recoverBackup(libraries, 'wrong', (_) async => true),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(
+      await recoverBackup(libraries, password, (_) async => false),
+      isFalse,
+    );
+    expect(await marker.readAsString(), 'broken');
+    expect(await libraries.list().length, 1);
+    expect(
+      await recoverBackup(libraries, password, (info) async => info.count == 1),
+      isTrue,
+    );
+    repo = EntryRepository(
+      await JournalDatabase.open(
+        file: await activeFile(libraries, clean: true),
+      ),
+    );
+    expect((await repo.list()).single.note.title, '备份中的手记');
+    expect((await repo.otherLibraries()).single.count, 2);
+    await repo.openOtherLibrary('main');
+    expect((await repo.list()).first.note.title, '之后追加');
+  });
+
   test(
     '全库快照、失败不更新、取消不覆盖、恢复、重启、切回和清理（${bridge == null ? "测试文件" : "真实 age"}）',
     () async {
@@ -116,9 +149,15 @@ void main() {
       expect(info!.files, 1);
       expect(info.count, 1);
       expect((await repo.backupStatus()).changes, isEmpty);
+      expect((await repo.backupStatus()).draftsChanged, isFalse);
+      await repo.writeDraft(null, Note.at(DateTime(2026), body: '更新草稿'));
+      expect((await repo.backupStatus()).draftsChanged, isTrue);
+      await repo.writeDraft(null, note);
+      expect((await repo.backupStatus()).draftsChanged, isFalse);
       await repo.purge(id);
       expect((await repo.backupStatus()).changes['entry.purge'], 1);
       await repo.writeDraft(null, null);
+      expect((await repo.backupStatus()).draftsChanged, isTrue);
       await expectLater(
         repo.restoreBackup('wrong', (_) async => true),
         throwsA(isA<PlatformException>()),

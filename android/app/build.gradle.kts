@@ -15,7 +15,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.lifedirector.mobile"
+        // Keep the V0.5 trial installed during encrypted migration.
+        applicationId = "app.lifedirector.journal"
+        manifestPlaceholders["appLabel"] = "Life Director 手记"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -24,12 +26,33 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("production") {
+            storeFile = System.getenv("LD_SIGNING_STORE")?.let { file(it) }
+            storeType = "PKCS12"
+            storePassword = System.getenv("LD_SIGNING_PASSWORD")
+            keyAlias = "lifedirector"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Life Director 开发"
+        }
         release {
             proguardFiles("proguard-rules.pro")
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("production")
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(!System.getenv("LD_SIGNING_STORE").isNullOrBlank() &&
+            !System.getenv("LD_SIGNING_PASSWORD").isNullOrBlank()) {
+            "Release signing is required. Run tool/release.ps1 with the original key."
         }
     }
 }

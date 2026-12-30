@@ -17,9 +17,21 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var picker: MethodChannel.Result? = null
+    private val privacy by lazy { JournalPrivacy(this) }
+
+    override fun onCreate(state: android.os.Bundle?) {
+        privacy.updateWindow()
+        super.onCreate(state)
+    }
+
+    override fun onDestroy() {
+        privacy.close()
+        super.onDestroy()
+    }
 
     @Deprecated("Activity result bridge for FlutterActivity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (privacy.handleResult(requestCode, resultCode)) return
         if (requestCode == 4821) {
             val pending = picker
             picker = null
@@ -40,6 +52,8 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "app.lifedirector.journal/settings")
+            .setMethodCallHandler(privacy::handle)
         MethodChannel(messenger, "app.lifedirector.mobile/backup")
             .setMethodCallHandler { call, result ->
                 if (call.method != "choose") return@setMethodCallHandler result.notImplemented()

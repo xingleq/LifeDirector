@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../data/journal.dart';
 import 'capture.dart';
 import '../style.dart';
+import '../preferences.dart';
 import 'calendar.dart';
 import 'memories.dart';
 import 'statistics_page.dart';
@@ -33,7 +34,15 @@ class TimelinePage extends StatefulWidget {
   State<TimelinePage> createState() => _TimelinePageState();
 }
 
-enum _Menu { anniversary, statistics, space, trash, backup, inspiration }
+enum _Menu {
+  anniversary,
+  statistics,
+  space,
+  trash,
+  backup,
+  inspiration,
+  settings,
+}
 
 enum _Action { edit, append, trash, restore, purge, organize, attachments }
 
@@ -68,6 +77,9 @@ class _TimelinePageState extends State<TimelinePage> {
   bool get _main => !widget.trash && !widget.anniversary;
   int _anniversaries = 0;
   bool _hidden = true;
+  BackupStatus? _protection;
+  int? _available;
+  bool _snooze = false;
   int _step = 0;
   bool get _front =>
       _main && !_cinema && !_searching && !_filter.active && _selected == null;
@@ -90,6 +102,14 @@ class _TimelinePageState extends State<TimelinePage> {
     ScaffoldMessenger.of(context).clearSnackBars();
     final repo = widget.repository;
     switch (choice) {
+      case _Menu.settings:
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const SettingsPage()),
+        );
+        if (!mounted) return;
+        _snooze = false;
+        break;
       case _Menu.inspiration:
         _home();
         _filter = const LabelFilter();
@@ -135,6 +155,7 @@ class _TimelinePageState extends State<TimelinePage> {
         _home();
         _position = 0;
         _days = {};
+        _protection = null;
         break;
     }
     if (!mounted) return;
@@ -153,6 +174,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final today = JournalDay.of(context);
     if (!_started || !DateUtils.isSameDay(_today, today)) {
       _today = today;
+      _snooze = false;
       _step = 0;
       if (_main) _readPrompt(today);
       _started = true;
@@ -257,6 +279,9 @@ class _TimelinePageState extends State<TimelinePage> {
           ? _days
           : await widget.repository.monthDays(_focus);
       final draft = _main && await widget.repository.draft(null) != null;
+      if (_front && !append && widget.repository.hasStorage) {
+        _updateProtection(request);
+      }
       if (!mounted || request != _request) return;
       setState(() {
         _days = days;
@@ -273,6 +298,21 @@ class _TimelinePageState extends State<TimelinePage> {
         _loading = false;
         _failed = true;
       });
+    }
+  }
+
+  Future<void> _updateProtection(int request) async {
+    try {
+      final status = await widget.repository.backupStatus();
+      final free = await availableBytes();
+      if (mounted && request == _request) {
+        setState(() {
+          _protection = status;
+          _available = free;
+        });
+      }
+    } catch (_) {
+      // Optional guidance must never block the timeline.
     }
   }
 
@@ -428,10 +468,14 @@ class _TimelinePageState extends State<TimelinePage> {
           ),
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         _pending = op != null;
-        _message('素材处理失败，请检查文件和剩余空间后重试');
+        _message(
+          error is InsufficientSpace
+              ? '保存需预留 ${sizeText(error.requiredBytes)}，手机仅剩 ${sizeText(error.free)}，请腾出空间后重试'
+              : '素材处理失败，请检查文件和剩余空间后重试',
+        );
       }
     } finally {
       if (mounted) {
@@ -739,7 +783,10 @@ class _TimelinePageState extends State<TimelinePage> {
                     (_Menu.trash, Icons.delete_outline, '回收站'),
                     if (widget.repository.hasStorage)
                       (_Menu.backup, Icons.shield_outlined, '数据与备份'),
-                    if (_hidden)
+                    if (PreferencesScope.of(context) != null)
+                      (_Menu.settings, Icons.tune_rounded, '偏好与隐私'),
+                    if (_hidden &&
+                        (PreferencesScope.of(context)?.ideas ?? true))
                       (
                         _Menu.inspiration,
                         Icons.auto_awesome_outlined,
@@ -751,6 +798,7 @@ class _TimelinePageState extends State<TimelinePage> {
                       enabled:
                           !_pending ||
                           option.$1 == _Menu.statistics ||
+                          option.$1 == _Menu.settings ||
                           option.$1 == _Menu.inspiration,
                       child: Row(
                         children: [
@@ -894,6 +942,51 @@ class _TimelinePageState extends State<TimelinePage> {
                           ),
                         ),
                       ),
+                    if (_front &&
+                        _available != null &&
+                        _available! < 512 * 1024 * 1024)
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.sd_storage_outlined,
+                            color: colors.error,
+                          ),
+                          title: Text('手机仅剩 ${sizeText(_available!)}'),
+                          subtitle: const Text('拍摄或导入前请检查存储空间'),
+                          onTap: _capturing || _pending
+                              ? null
+                              : () => _menu(_Menu.space),
+                        ),
+                      ),
+                    if (_front &&
+                        !_snooze &&
+                        (_protection?.reminderDue(
+                              _today,
+                              PreferencesScope.of(context)?.days ?? 7,
+                            ) ??
+                            false))
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.shield_outlined,
+                            color: colors.primary,
+                          ),
+                          title: Text(
+                            _protection!.last == null
+                                ? '给第一批回忆留份备份'
+                                : '有新变化，记得备份手记',
+                          ),
+                          subtitle: const Text('导出加密文件，另存到电脑'),
+                          onTap: _capturing || _pending
+                              ? null
+                              : () => _menu(_Menu.backup),
+                          trailing: IconButton(
+                            tooltip: '稍后提醒',
+                            onPressed: () => setState(() => _snooze = true),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ),
+                      ),
                     if (_front && _anniversaries > 0)
                       SliverToBoxAdapter(
                         child: ListTile(
@@ -914,7 +1007,9 @@ class _TimelinePageState extends State<TimelinePage> {
                               : () => _menu(_Menu.anniversary),
                         ),
                       ),
-                    if (_front && !_hidden)
+                    if (_front &&
+                        !_hidden &&
+                        (PreferencesScope.of(context)?.ideas ?? true))
                       SliverToBoxAdapter(
                         child: Inspiration(
                           idea: promptFor(_today, _step),

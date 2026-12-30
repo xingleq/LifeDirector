@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'style.dart';
+import 'preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'data/journal.dart';
+import 'timeline/backup_page.dart';
+import 'timeline/media_widgets.dart';
 import 'timeline/timeline_page.dart';
 
 void main() => runApp(const LifeDirectorApp());
@@ -24,10 +27,12 @@ class _LifeDirectorAppState extends State<LifeDirectorApp>
     with WidgetsBindingObserver {
   late DateTime _now;
   Timer? _timer;
+  final _prefs = JournalPreferences();
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _prefs.load();
     _reschedule();
   }
 
@@ -42,7 +47,16 @@ class _LifeDirectorAppState extends State<LifeDirectorApp>
   }
 
   @override
+  void didHaveMemoryPressure() {
+    VideoFrames.clear();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _prefs.background();
+    }
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
@@ -50,24 +64,32 @@ class _LifeDirectorAppState extends State<LifeDirectorApp>
   void dispose() {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _prefs.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final repository = widget.repository;
-    return JournalDay(
-      DateUtils.dateOnly(_now),
-      child: MaterialApp(
-        title: 'Life Director',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: journalTheme(isNight(_now)),
-        home: repository == null
-            ? const _OpenJournal()
-            : TimelinePage(repository),
+    return PreferencesScope(
+      notifier: _prefs,
+      child: ListenableBuilder(
+        listenable: _prefs,
+        builder: (_, _) => JournalDay(
+          DateUtils.dateOnly(_now),
+          child: MaterialApp(
+            title: 'Life Director',
+            debugShowCheckedModeBanner: false,
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: journalTheme(_prefs.night(_now)),
+            builder: (_, child) => JournalGate(child: child!),
+            home: repository == null
+                ? const _OpenJournal()
+                : TimelinePage(repository),
+          ),
+        ),
       ),
     );
   }
@@ -98,22 +120,13 @@ class _OpenJournalState extends State<_OpenJournal> {
       if (snapshot.hasData) {
         return TimelinePage(snapshot.requireData);
       }
-      return Scaffold(
-        body: Center(
-          child: snapshot.hasError
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('无法打开本地记录，请检查设备存储空间'),
-                    TextButton(
-                      onPressed: () => setState(() => _database = _open()),
-                      child: const Text('重新打开'),
-                    ),
-                  ],
-                )
-              : const CircularProgressIndicator(),
-        ),
-      );
+      if (snapshot.hasError &&
+          snapshot.connectionState == ConnectionState.done) {
+        return LibraryRecovery(
+          onRetry: () => setState(() => _database = _open()),
+        );
+      }
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     },
   );
 }

@@ -20,6 +20,8 @@ class _BackupPageState extends State<BackupPage> {
   late Future<BackupStatus> _status = widget.repo.backupStatus();
   String? _progress;
   String? _result;
+  bool _checking = false, _cancel = false;
+  Future<List<LocalLibrary>>? _others;
   void _update(String text) {
     if (mounted) setState(() => _progress = text);
   }
@@ -32,17 +34,38 @@ class _BackupPageState extends State<BackupPage> {
     });
     try {
       _result = await action();
+    } on InsufficientSpace catch (e) {
+      _result =
+          '本机需要预留 ${sizeText(e.requiredBytes)}，当前仅剩 ${sizeText(e.free)}。请清理空间后重试。';
+    } on CheckCancelled {
+      _result = '已停止检查，未修改任何资料。';
     } catch (_) {
       _result = error;
     } finally {
       if (mounted) {
         setState(() {
           _progress = null;
+          _checking = false;
           _status = widget.repo.backupStatus();
+          _others = null;
         });
       }
     }
   }
+
+  Future<void> _check() => _run(() async {
+    _checking = true;
+    _cancel = false;
+    _update('正在检查数据库和原件…');
+    final report = await widget.repo.checkLibrary(
+      cancelled: () => _cancel || !mounted,
+      progress: (i, n) => _update('正在核对原件内容  $i / $n'),
+    );
+    if (report.damaged + report.missing == 0) {
+      return '检查通过。数据库与 ${report.total} 份原件均正常，包含已移除和回收站内的附件。';
+    }
+    return '共检查 ${report.total} 份原件，缺失 ${report.missing} 份，内容异常或无法读取 ${report.damaged} 份。请保留已有备份，暂缓清理。';
+  }, '资料检查未通过，请保留手机数据和之前的备份。');
 
   Future<void> _backup(bool restore) async {
     if (restore &&
@@ -65,7 +88,8 @@ class _BackupPageState extends State<BackupPage> {
         if (restore) {
           final changed = await widget.repo.restoreBackup(
             password,
-            _confirm,
+            (info) =>
+                mounted ? _confirmBackup(context, info) : Future.value(false),
             progress: _update,
           );
           return changed ? '已恢复。请返回时间线核对内容，确认无误后再清理旧库。' : '已取消，当前资料库未改变。';
@@ -84,30 +108,15 @@ class _BackupPageState extends State<BackupPage> {
     );
   }
 
-  Future<bool> _confirm(BackupInfo info) async {
-    if (!mounted) return false;
-    return await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('确认切换到这份备份？'),
-            content: SingleChildScrollView(
-              child: Text(
-                '备份时间  ${dateText(info.created)} ${clockText(info.created)}\n\n${info.count} 条记录（含回收站）\n${info.files} 份附件 · ${sizeText(info.size)}\n${info.start == null ? "" : "${dateText(info.start!)} 至 ${dateText(info.end!)}\n"}\n校验已通过。旧库会留在本机，可以切回。',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('确认恢复'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+  Future<void> _other(LocalLibrary library) async {
+    if (!await confirmAction(context, '切换到这份资料库？当前资料库会保留，内容不会合并。', '切换') ||
+        !mounted) {
+      return;
+    }
+    await _run(() async {
+      await widget.repo.openOtherLibrary(library.name);
+      return '已切换，请返回时间线核对。';
+    }, '无法切换，请检查资料库和可用空间。');
   }
 
   Future<void> _previous(bool remove) async {
@@ -176,12 +185,18 @@ class _BackupPageState extends State<BackupPage> {
                   '待备份 · 记录 ${changes["entry.upsert"] ?? 0}  · 永久删除 ${changes["entry.purge"] ?? 0}  · 分类与标签 $labels',
                   style: theme.textTheme.bodySmall,
                 ),
+                if (status.draftsChanged) const Text('草稿有变化，请重新导出完整备份。'),
                 const SizedBox(height: 24),
                 if (_progress != null) ...[
                   const LinearProgressIndicator(),
                   const SizedBox(height: 12),
                   Text(_progress!),
                   const Text('请保持应用在前台，大视频需要更长时间。'),
+                  if (_checking)
+                    TextButton(
+                      onPressed: () => _cancel = true,
+                      child: const Text('停止检查'),
+                    ),
                 ] else ...[
                   if (_result != null)
                     Card(
@@ -200,6 +215,11 @@ class _BackupPageState extends State<BackupPage> {
                     icon: const Icon(Icons.restore),
                     onPressed: status.hasPrevious ? null : () => _backup(true),
                     label: const Text('从备份恢复'),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.fact_check_outlined),
+                    onPressed: _check,
+                    label: const Text('检查数据库与原件'),
                   ),
                   if (status.hasPrevious) ...[
                     const Divider(height: 32),
@@ -220,7 +240,12 @@ class _BackupPageState extends State<BackupPage> {
                         ),
                       ],
                     ),
-                  ],
+                  ] else
+                    FutureBuilder(
+                      future: _others ??= widget.repo.otherLibraries(),
+                      builder: (_, result) =>
+                          _LibraryList(result.data ?? [], onSelect: _other),
+                    ),
                 ],
                 const Divider(height: 36),
                 Text('备份到 Windows', style: theme.textTheme.titleMedium),
@@ -233,6 +258,163 @@ class _BackupPageState extends State<BackupPage> {
             );
           },
         ),
+      ),
+    ),
+  );
+}
+
+Future<bool> _confirmBackup(
+  BuildContext context,
+  BackupInfo info, {
+  bool rescue = false,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('确认切换到这份备份？'),
+        content: SingleChildScrollView(
+          child: Text(
+            '备份时间  ${dateText(info.created)} ${clockText(info.created)}\n\n${info.count} 条记录（含回收站）\n${info.files} 份附件 · ${sizeText(info.size)}\n'
+            '${info.start == null ? "" : "${dateText(info.start!)} 至 ${dateText(info.end!)}\n"}'
+            '${rescue ? "校验已通过。将单独打开这份备份，保留原来的目录。" : "校验已通过。旧库会留在本机，可以切回。"}',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确认恢复'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+class _LibraryList extends StatelessWidget {
+  const _LibraryList(this.items, {required this.onSelect});
+  final List<LocalLibrary> items;
+  final ValueChanged<LocalLibrary> onSelect;
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 32),
+        Text('可打开的其他资料库', style: Theme.of(context).textTheme.titleMedium),
+        for (final item in items)
+          Card(
+            child: ListTile(
+              title: Text('${item.count} 条记录 · ${item.drafts} 份草稿'),
+              subtitle: Text(
+                '${item.latest == null ? "暂无记录" : "最近一条  ${dateText(item.latest!)}"}\n${item.name == "main" ? "初始资料库" : "恢复库 · ${item.name.substring(8, 16)}"}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onSelect(item),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class LibraryRecovery extends StatefulWidget {
+  const LibraryRecovery({super.key, required this.onRetry});
+  final VoidCallback onRetry;
+  @override
+  State<LibraryRecovery> createState() => _LibraryRecoveryState();
+}
+
+class _LibraryRecoveryState extends State<LibraryRecovery> {
+  late final _candidates = libraryRoot().then((root) => localLibraries(root));
+  String? _progress, _message;
+  Future<void> _run(LocalLibrary? library) async {
+    if (_progress != null) return;
+    setState(() {
+      _progress = '正在核对资料…';
+      _message = null;
+    });
+    try {
+      final root = await libraryRoot();
+      if (!mounted) return;
+      if (library != null) {
+        if (!await confirmAction(
+          context,
+          '打开这份含 ${library.count} 条记录、${library.drafts} 份草稿的资料库？其他目录将保留。',
+          '确认打开',
+        )) {
+          return;
+        }
+        await recoverLocalLibrary(root, library.name);
+      } else {
+        final password = await showDialog<String>(
+          context: context,
+          builder: (_) => const _Password(true),
+        );
+        if (password == null || !mounted) return;
+        final changed = await recoverBackup(
+          root,
+          password,
+          (info) => mounted
+              ? _confirmBackup(context, info, rescue: true)
+              : Future.value(false),
+          progress: (text) {
+            if (mounted) setState(() => _progress = text);
+          },
+        );
+        if (!changed) return;
+      }
+      if (mounted) widget.onRetry();
+    } catch (_) {
+      _message = '未能打开。请检查可用空间、备份文件和密码，原目录已保留。';
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('找回本地手记')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text('暂时无法打开资料库', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          const Text('请勿卸载或清除应用数据。检查手机剩余空间后重试，或核对下方资料库。也可以单独恢复一份加密备份，原目录会保留。'),
+          const SizedBox(height: 20),
+          if (_message != null)
+            Text(
+              _message!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (_progress != null) ...[
+            const LinearProgressIndicator(),
+            Text(_progress!),
+          ] else ...[
+            FilledButton(onPressed: widget.onRetry, child: const Text('重新打开')),
+            OutlinedButton.icon(
+              onPressed: () => _run(null),
+              icon: const Icon(Icons.restore),
+              label: const Text('从备份恢复'),
+            ),
+          ],
+          FutureBuilder(
+            future: _candidates,
+            builder: (_, result) {
+              if (_progress != null) return const SizedBox.shrink();
+              if (result.hasError) return const Text('无法读取本机目录，请检查存储空间。');
+              if (!result.hasData) return const Text('正在检查本机资料库…');
+              if (result.requireData.isEmpty) {
+                return const Text('未找到通过检查的本地资料库。');
+              }
+              return _LibraryList(result.requireData, onSelect: _run);
+            },
+          ),
+        ],
       ),
     ),
   );

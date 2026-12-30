@@ -232,6 +232,9 @@ extension MediaStorage on EntryRepository {
         final path = 'media/$id${source['extension']}';
         final file = _file(path);
         final input = source['source'] as String;
+        if (!await file.exists()) {
+          await ensureSpace(await File(input).length());
+        }
         final result = await _copyInBackground(input, file.path);
         final info = inspect == null
             ? await inspectMedia(file, audio || video, video: video)

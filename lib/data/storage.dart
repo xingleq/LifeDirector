@@ -1,5 +1,25 @@
 part of 'journal.dart';
 
+class InsufficientSpace implements Exception {
+  const InsufficientSpace(this.requiredBytes, this.free);
+  final int requiredBytes, free;
+}
+
+Future<int?> availableBytes() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _storage.invokeMethod<int>('availableBytes');
+  } on PlatformException {
+    return null;
+  }
+}
+
+Future<void> ensureSpace(int bytes, {int? available}) async {
+  final free = available ?? await availableBytes();
+  final needed = bytes + 32 * 1024 * 1024;
+  if (free != null && free < needed) throw InsufficientSpace(needed, free);
+}
+
 enum StorageGroup { active, removed, trash }
 
 const _groupSql = """CASE WHEN e.deleted_at IS NOT NULL THEN 'trash'
@@ -76,13 +96,7 @@ extension LibrarySpace on EntryRepository {
     int? free, previous;
     var database = 0;
     if (hasStorage) {
-      if (Platform.isAndroid) {
-        try {
-          free = await _storage.invokeMethod<int>('availableBytes');
-        } on PlatformException {
-          /* Optional device indicator */
-        }
-      }
+      free = await availableBytes();
       for (final suffix in ['', '-wal', '-shm', '-journal']) {
         final file = File(p.join(_home.path, 'life.db$suffix'));
         if (await file.exists()) database += await file.length();

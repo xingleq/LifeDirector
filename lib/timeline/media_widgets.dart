@@ -29,6 +29,37 @@ class _Photo extends StatelessWidget {
   }
 }
 
+// UUID paths are immutable. Keep compressed frames in memory only and
+// coalesce repeated requests for the same thumbnail across calendar views.
+class VideoFrames {
+  static final _cache = <String, Future<Uint8List?>>{};
+  static void clear() => _cache.clear();
+  static Future<Uint8List?> get(String path) {
+    final existing = _cache.remove(path);
+    if (existing != null) return _cache[path] = existing;
+    if (_cache.length >= 32) _cache.remove(_cache.keys.first);
+    final frame = _read(path);
+    _cache[path] = frame;
+    frame.then((bytes) {
+      if ((bytes == null || bytes.length > 512 * 1024) &&
+          identical(frame, _cache[path])) {
+        _cache.remove(path);
+      }
+    });
+    return frame;
+  }
+
+  static Future<Uint8List?> _read(String path) async {
+    try {
+      return await const MethodChannel(
+        'app.lifedirector.mobile/storage',
+      ).invokeMethod<Uint8List>('videoCover', {'path': path});
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 class Cover extends StatefulWidget {
   const Cover(this.item, {super.key, this.width = 640});
   final MediaItem item;
@@ -56,9 +87,7 @@ class _CoverState extends State<Cover> {
 
   void _load() {
     if (widget.item.video) {
-      _frame = const MethodChannel(
-        'app.lifedirector.mobile/storage',
-      ).invokeMethod<Uint8List>('videoCover', {'path': widget.item.file.path});
+      _frame = VideoFrames.get(widget.item.file.path);
     }
   }
 
@@ -308,19 +337,34 @@ class _Movie extends StatefulWidget {
   State<_Movie> createState() => _MovieState();
 }
 
-class _MovieState extends State<_Movie> {
-  late final _player = VideoPlayerController.file(widget.item.file);
+class _MovieState extends State<_Movie> with WidgetsBindingObserver {
+  // Manage lifecycle here so an automatic resume cannot play behind the lock.
+  late final _player = VideoPlayerController.file(
+    widget.item.file,
+    videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
+  );
   bool _error = false;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _player.value.isInitialized) {
+      _player.pause();
+    }
   }
 
   Future<void> _start() async {
     try {
       await _player.initialize();
-      if (mounted) await _player.play();
+      if (mounted &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        await _player.play();
+      }
     } catch (_) {
       if (mounted) setState(() => _error = true);
     }
@@ -328,6 +372,7 @@ class _MovieState extends State<_Movie> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _player.dispose();
     super.dispose();
   }

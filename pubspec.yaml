@@ -1,7 +1,7 @@
 name: life_director
 description: Life Director 个人生活时间线
 publish_to: none
-version: 0.5.0+6
+version: 1.0.0+8
 
 environment:
   sdk: ^3.12.2

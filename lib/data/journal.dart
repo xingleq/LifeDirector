@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 part 'media.dart';
 part 'organization.dart';
 part 'backup.dart';
+part 'libraries.dart';
 part 'browse.dart';
 part 'statistics.dart';
 part 'storage.dart';
@@ -25,17 +26,8 @@ class JournalDatabase extends GeneratedDatabase {
   final String _schema;
 
   static Future<JournalDatabase> open({File? file}) async {
-    if (file == null) {
-      const storage = MethodChannel('app.lifedirector.mobile/storage');
-      final root = await storage.invokeMethod<String>('noBackupDirectory');
-      if (root == null || root.isEmpty) {
-        throw StateError('Missing storage path');
-      }
-      file = await activeFile(
-        Directory(p.join(root, 'libraries')),
-        clean: true,
-      );
-    }
+    final startup = file == null;
+    file ??= await activeFile(await libraryRoot(), clean: true);
     await file.parent.create(recursive: true);
     final schema = await rootBundle.loadString('docs/schema-v1.sql');
     final db = JournalDatabase(
@@ -45,6 +37,13 @@ class JournalDatabase extends GeneratedDatabase {
     );
     try {
       await db.customSelect('SELECT library_id FROM library_info').getSingle();
+      if (startup) {
+        final marker = _pointer(file.parent.parent);
+        if (!await marker.exists()) {
+          await _writeOnce(marker, {'current': p.basename(file.parent.path)});
+        }
+        await _cleanScratch(file.parent.parent);
+      }
       return db;
     } catch (_) {
       await db.close();
