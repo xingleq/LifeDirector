@@ -1,6 +1,6 @@
 # Life Director 正式签名与换机
 
-V0.5.1 起，正式应用 ID 为 `app.lifedirector.journal`，名称为「Life Director 手记」。调试版为 `app.lifedirector.journal.debug`。试用版 `app.lifedirector.mobile` 通过完整加密备份迁移数据，步骤见 [README](../README.md)。
+V1.0 的正式应用 ID 为 `app.lifedirector.journal`，名称为「Life Director 手记」。调试版为 `app.lifedirector.journal.debug`。签名密钥与手记的备份密码分别保管。
 
 正式签名证书的 SHA-256 指纹为
 
@@ -35,7 +35,7 @@ $jdk = 'D:\softs\java\jdk-17'
 
 ## 构建更新
 
-在可信的本地工程中按 [开发环境说明](../README.md#本地开发) 准备依赖和归档组件。升级 `pubspec.yaml` 中的版本和构建号，保持应用 ID 和签名一致。
+在可信的本地工程中按 [开发环境说明](development.md#本地开发) 准备依赖和归档组件。升级 `pubspec.yaml` 中的版本和构建号，保持应用 ID 和签名一致。
 
 ```powershell
 $jdk = 'D:\softs\java\jdk-17'
