@@ -15,6 +15,7 @@ class _PreviewRepository extends EntryRepository {
   @override
   Future<List<Entry>> list({
     bool trash = false,
+    Collection? collection,
     String query = '',
     LabelFilter filter = const LabelFilter(),
     DateTime? day,

@@ -44,7 +44,7 @@ extension Browsing on EntryRepository {
           '''
     WITH days AS (
      SELECT e.id, e.occurred_at, CAST(($_wall - ?) / 86400000 AS INTEGER)+1 AS day
-     FROM entries e WHERE deleted_at IS NULL
+     FROM public_entries e WHERE deleted_at IS NULL
      AND e.occurred_at>=? AND e.occurred_at<? AND $_wall>=? AND $_wall<?
     ), ranked AS (
      SELECT d.day,m.*,row_number() OVER(PARTITION BY d.day
@@ -82,7 +82,7 @@ extension Browsing on EntryRepository {
     final rows = await _db
         .customSelect(
           '''
-    SELECT m.* FROM entries e JOIN media_assets m ON m.entry_id=e.id
+    SELECT m.* FROM public_entries e JOIN media_assets m ON m.entry_id=e.id
     WHERE e.deleted_at IS NULL AND m.kind='photo' AND m.removed_at IS NULL
     AND $_wall>=? AND $_wall<? ORDER BY e.occurred_at DESC,e.id DESC,m.position
    ''',
@@ -99,7 +99,7 @@ extension Browsing on EntryRepository {
     final total =
         (await _db
                 .customSelect(
-                  'SELECT count(*) AS n FROM entries WHERE deleted_at IS NULL',
+                  'SELECT count(*) AS n FROM public_entries WHERE deleted_at IS NULL',
                 )
                 .getSingle())
             .read<int>('n');
@@ -109,7 +109,7 @@ extension Browsing on EntryRepository {
         .customSelect(
           '''
      SELECT e.*,EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
-     FROM entries e WHERE deleted_at IS NULL
+     FROM public_entries e WHERE deleted_at IS NULL
      ORDER BY occurred_at DESC,id DESC LIMIT 5 OFFSET ?
    ''',
           variables: [Variable(start)],

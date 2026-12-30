@@ -17,6 +17,9 @@ part 'libraries.dart';
 part 'browse.dart';
 part 'statistics.dart';
 part 'storage.dart';
+part 'schema_v2.dart';
+part 'moments.dart';
+part 'album.dart';
 
 /// The same versioned SQL is used by Android and the schema regression tests.
 class JournalDatabase extends GeneratedDatabase {
@@ -52,16 +55,23 @@ class JournalDatabase extends GeneratedDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => _version;
 
   @override
   Iterable<TableInfo> get allTables => const [];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) => customStatement(_schema),
-    onUpgrade: (_, from, to) =>
-        throw StateError('Unsupported schema $from → $to'),
+    onCreate: (_) async {
+      await customStatement(_schema);
+      await customStatement(_upgradeV2);
+    },
+    onUpgrade: (_, from, to) async {
+      if (from != 1 || to != 2) {
+        throw StateError('Unsupported schema $from → $to');
+      }
+      await customStatement(_upgradeV2);
+    },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement(
@@ -109,8 +119,12 @@ class Entry {
     this.category,
     this.tags = const [],
     this.hasRemoved = false,
+    this.traits = const Traits(),
   }) : id = row.read('id'),
        note = Note.fromRow(row),
+       favorite = row.read<int>('favorite') == 1,
+       firstTime = row.read<int>('first_time') == 1,
+       private = row.read<int>('is_private') == 1,
        hasDraft = row.read<int>('has_draft') != 0;
 
   final String id;
@@ -120,6 +134,8 @@ class Entry {
   final Label? category;
   final List<Label> tags;
   final bool hasRemoved;
+  final Traits traits;
+  final bool favorite, firstTime, private;
   String get labels => [
     if (category != null) category!.name,
     for (final tag in tags) '#${tag.name}',
@@ -134,6 +150,7 @@ class EntryRepository {
   Future<List<Entry>> _withMedia(List<QueryRow> rows) async {
     final items = <String, List<MediaItem>>{};
     final removed = <String>{};
+    final moods = <String, List<Mood>>{}, states = <String, List<String>>{};
     final categories = <String, Label>{};
     final tags = <String, List<Label>>{};
     for (var start = 0; start < rows.length; start += 400) {
@@ -143,6 +160,21 @@ class EntryRepository {
           .map((r) => Variable(r.read<String>('id')))
           .toList();
       final slots = List.filled(ids.length, '?').join(',');
+      final traits = await _db
+          .customSelect(
+            'SELECT * FROM entry_traits WHERE entry_id IN ($slots) ORDER BY position',
+            variables: ids,
+          )
+          .get();
+      for (final row in traits) {
+        final id = row.read<String>('entry_id'), v = row.read<String>('value');
+        if (row.read<String>('kind') == 'state') {
+          (states[id] ??= []).add(v);
+        } else {
+          final mood = Mood.values.asNameMap()[v];
+          if (mood != null) (moods[id] ??= []).add(mood);
+        }
+      }
       final labels = await _db
           .customSelect(
             '''
@@ -183,17 +215,21 @@ class EntryRepository {
           items[row.read<String>('id')] ?? const [],
           category: categories[row.read<String>('id')],
           tags: tags[row.read<String>('id')] ?? const [],
+          traits: Traits(
+            moods[row.read<String>('id')] ?? const [],
+            states[row.read<String>('id')] ?? const [],
+          ),
           hasRemoved: removed.contains(row.read<String>('id')),
         ),
     ];
   }
 
-  Future<Entry?> getEntry(String id) async {
+  Future<Entry?> getEntry(String id, {bool private = false}) async {
     final rows = await _db
         .customSelect(
           '''
       SELECT e.*, EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
-      FROM entries e WHERE id=? AND deleted_at IS NULL
+      FROM entries e WHERE id=? AND deleted_at IS NULL AND is_private=${private ? 1 : 0}
     ''',
           variables: [Variable(id)],
         )
@@ -203,6 +239,7 @@ class EntryRepository {
 
   Future<List<Entry>> list({
     bool trash = false,
+    Collection? collection,
     String query = '',
     LabelFilter filter = const LabelFilter(),
     DateTime? day,
@@ -216,6 +253,9 @@ class EntryRepository {
       SELECT e.*, EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
       FROM entries e
       WHERE e.deleted_at IS ${trash ? 'NOT NULL' : 'NULL'}
+      AND e.is_private=${collection == Collection.private ? 1 : 0}
+      ${collection == Collection.favorites ? 'AND e.favorite=1' : ''}
+      ${collection == Collection.firsts ? 'AND e.first_time=1' : ''}
       ${day == null ? '' : 'AND $_wall >= ? AND $_wall < ?'}
       ${filter.category == null ? '' : 'AND category_id=?'}
       ${filter.tags.isEmpty ? '' : 'AND (SELECT count(*) FROM entry_tags et WHERE et.entry_id=e.id AND et.tag_id IN (${List.filled(filter.tags.length, "?").join(",")}))=?'}
@@ -279,7 +319,7 @@ class EntryRepository {
     );
   }
 
-  Future<String> save(Note note, {String? id}) async {
+  Future<String> save(Note note, {String? id, Traits? traits}) async {
     if (note.isEmpty && (id == null || !await _hasMedia(id))) {
       throw ArgumentError('请输入标题或正文');
     }
@@ -311,6 +351,7 @@ class EntryRepository {
         );
         if (count != 1) throw StateError('记录已移除');
       }
+      if (traits != null) await _replaceTraits(key, traits);
       await writeDraft(id, null);
     });
     return key;

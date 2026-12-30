@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'style.dart';
+import 'opening.dart';
 import 'preferences.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -103,6 +104,7 @@ class _OpenJournal extends StatefulWidget {
 }
 
 class _OpenJournalState extends State<_OpenJournal> {
+  bool _brand = true;
   Future<EntryRepository> _open() async =>
       EntryRepository(await JournalDatabase.open());
   late Future<EntryRepository> _database = _open();
@@ -117,8 +119,42 @@ class _OpenJournalState extends State<_OpenJournal> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _database,
     builder: (context, snapshot) {
+      final prefs = PreferencesScope.of(context)!;
+      if (!prefs.welcomed) {
+        _brand = false;
+        return Opening(
+          onEnter: () async {
+            await prefs.change('welcomed', true);
+            if (!prefs.welcomed && context.mounted) {
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('未能保存启动偏好，请重试')));
+            }
+          },
+        );
+      }
       if (snapshot.hasData) {
-        return TimelinePage(snapshot.requireData);
+        final timeline = TimelinePage(snapshot.requireData);
+        if (!_brand) return timeline;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            timeline,
+            IgnorePointer(
+              child: ExcludeSemantics(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 1, end: 0),
+                  duration: const Duration(milliseconds: 850),
+                  curve: const Interval(.28, 1, curve: Curves.easeOut),
+                  builder: (_, v, child) => v == 0
+                      ? const SizedBox.shrink()
+                      : Opacity(opacity: v, child: child),
+                  child: const Opening(),
+                ),
+              ),
+            ),
+          ],
+        );
       }
       if (snapshot.hasError &&
           snapshot.connectionState == ConnectionState.done) {
@@ -126,7 +162,7 @@ class _OpenJournalState extends State<_OpenJournal> {
           onRetry: () => setState(() => _database = _open()),
         );
       }
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Opening();
     },
   );
 }

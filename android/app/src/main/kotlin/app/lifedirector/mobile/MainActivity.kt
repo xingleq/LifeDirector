@@ -52,6 +52,12 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "app.lifedirector.journal/waveform",
+            io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
+            .setMethodCallHandler { call, result ->
+                if (call.method != "peaks") result.notImplemented()
+                else result.success(runCatching { waveform(call.arguments as String) }.getOrNull())
+            }
         MethodChannel(messenger, "app.lifedirector.journal/settings")
             .setMethodCallHandler(privacy::handle)
         MethodChannel(messenger, "app.lifedirector.mobile/backup")

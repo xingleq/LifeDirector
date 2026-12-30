@@ -6,10 +6,13 @@ import 'package:flutter/services.dart';
 
 import '../data/journal.dart';
 import 'capture.dart';
+import 'album_page.dart';
 import '../style.dart';
 import '../preferences.dart';
 import 'calendar.dart';
 import 'memories.dart';
+import 'moods.dart';
+import 'sounds.dart';
 import 'statistics_page.dart';
 import 'storage_page.dart';
 import 'inspiration.dart';
@@ -24,8 +27,10 @@ class TimelinePage extends StatefulWidget {
     this.repository, {
     super.key,
     this.trash = false,
+    this.collection,
     this.anniversary = false,
   });
+  final Collection? collection;
   final bool anniversary;
   final EntryRepository repository;
   final bool trash;
@@ -35,6 +40,7 @@ class TimelinePage extends StatefulWidget {
 }
 
 enum _Menu {
+  private,
   anniversary,
   statistics,
   space,
@@ -44,7 +50,19 @@ enum _Menu {
   settings,
 }
 
-enum _Action { edit, append, trash, restore, purge, organize, attachments }
+enum _Action {
+  favorite,
+  firstTime,
+  privacy,
+  traits,
+  edit,
+  append,
+  trash,
+  restore,
+  purge,
+  organize,
+  attachments,
+}
 
 class _TimelinePageState extends State<TimelinePage> {
   static const _page = 40;
@@ -74,7 +92,8 @@ class _TimelinePageState extends State<TimelinePage> {
   Map<int, DayPreview> _days = {};
   DateTime get _focus => _selected ?? _today;
 
-  bool get _main => !widget.trash && !widget.anniversary;
+  bool get _main =>
+      widget.collection == null && !widget.trash && !widget.anniversary;
   int _anniversaries = 0;
   bool _hidden = true;
   BackupStatus? _protection;
@@ -102,6 +121,27 @@ class _TimelinePageState extends State<TimelinePage> {
     ScaffoldMessenger.of(context).clearSnackBars();
     final repo = widget.repository;
     switch (choice) {
+      case _Menu.private:
+        final prefs = PreferencesScope.of(context)!;
+        if (!await prefs.verify()) {
+          if (mounted) _message('未通过验证，请先设置并验证手机安全锁屏');
+          return;
+        }
+        if (!mounted) return;
+        try {
+          await prefs.protectPrivate(true);
+          if (!mounted) return;
+          final route = MaterialPageRoute<void>(
+            builder: (_) => TimelinePage(repo, collection: Collection.private),
+          );
+          await Navigator.push<void>(context, route);
+          await route.completed;
+        } catch (_) {
+          if (mounted) _message('未能打开私密记录');
+        } finally {
+          if (prefs.privatePage) await prefs.protectPrivate(false);
+        }
+        break;
       case _Menu.settings:
         await Navigator.push<void>(
           context,
@@ -266,6 +306,7 @@ class _TimelinePageState extends State<TimelinePage> {
           : await widget.repository.list(
               day: _selected,
               trash: widget.trash,
+              collection: widget.collection,
               query: _search.text,
               filter: _filter,
               after: append ? _entries.last : null,
@@ -440,6 +481,42 @@ class _TimelinePageState extends State<TimelinePage> {
         await op.select(files);
         _unwritten = null;
       }
+      if (op.kind == Capture.album) {
+        if (!await op.plan.exists()) {
+          if (mounted) setState(() => _progress = '正在整理拍摄日期…');
+          final plan = await repo.previewAlbum(
+            op,
+            progress: (n, total) {
+              if (mounted) setState(() => _progress = '正在核对照片  $n / $total');
+            },
+          );
+          if (!mounted) return;
+          final ok = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(builder: (_) => AlbumPage(repo, plan)),
+          );
+          if (ok != true) {
+            await repo.discardCapture(op);
+            _pending = false;
+            return;
+          }
+          await repo.confirmAlbum(op, plan);
+        }
+        final count = await repo.importAlbum(
+          op,
+          progress: (n, total) {
+            if (mounted) setState(() => _progress = '正在导入照片  $n / $total');
+          },
+        );
+        _pending = false;
+        if (!mounted) return;
+        _home();
+        _filter = const LabelFilter();
+        _search.clear();
+        await _reload(reset: true);
+        if (mounted) _message('已按日期整理 $count 张照片');
+        return;
+      }
       if (mounted) setState(() => _progress = '正在保存素材…');
       await repo.commitCapture(
         op,
@@ -456,8 +533,15 @@ class _TimelinePageState extends State<TimelinePage> {
         _searching = false;
       }
       await _reload(reset: !op.append);
-      final saved = await repo.getEntry(op.entryId);
+      final saved = await repo.getEntry(
+        op.entryId,
+        private: entry?.private ?? false,
+      );
       if (mounted && saved != null) {
+        if (saved.private) {
+          _message('已追加到私密记录');
+          return;
+        }
         _message(
           '${op.append ? '已追加到' : '已保存到'} ${dateText(saved.note.wallTime)} 的记录',
           action: SnackBarAction(
@@ -498,6 +582,7 @@ class _TimelinePageState extends State<TimelinePage> {
               ? _filter
               : LabelFilter(category: entry.category, tags: entry.tags),
           entry: entry?.id,
+          private: entry?.private ?? false,
         ),
       ),
     );
@@ -519,6 +604,57 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Future<void> _apply(Entry entry, _Action action) async {
+    if (action == _Action.favorite ||
+        action == _Action.firstTime ||
+        action == _Action.privacy ||
+        action == _Action.traits) {
+      final repo = widget.repository;
+      try {
+        if (action == _Action.privacy) {
+          final prefs = PreferencesScope.of(context);
+          if (prefs == null) return;
+          if (!await confirmAction(
+            context,
+            entry.private
+                ? '恢复到普通时间线、回忆与统计？'
+                : '仅从「更多 → 私密记录」验证后查看。所有附件一起隐藏，仍包含在完整备份中。本机文件未额外加密。',
+            '确认',
+          )) {
+            return;
+          }
+          if (!mounted) return;
+          if (!entry.private && !await prefs.verify()) {
+            if (mounted) _message('请先设置并验证手机安全锁屏');
+            return;
+          }
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).clearSnackBars();
+          await repo.mark(entry.id, private: !entry.private);
+        } else if (action == _Action.traits) {
+          final traits = await pickTraits(context, entry.traits);
+          if (traits == null) return;
+          await repo.mark(entry.id, traits: traits);
+        } else if (action == _Action.favorite) {
+          await repo.mark(entry.id, favorite: !entry.favorite);
+        } else {
+          await repo.mark(entry.id, firstTime: !entry.firstTime);
+        }
+        if (mounted) {
+          if (action == _Action.privacy) {
+            setState(() {
+              _filter = const LabelFilter();
+              _window = null;
+              _days = {};
+              _entries.clear();
+            });
+          }
+          await _reload();
+        }
+      } catch (_) {
+        if (mounted) _message('标记未能保存');
+      }
+      return;
+    }
     if (action == _Action.organize) return _organize(entry);
     if (action == _Action.attachments) {
       ScaffoldMessenger.of(context).clearSnackBars();
@@ -552,6 +688,8 @@ class _TimelinePageState extends State<TimelinePage> {
             ? '已永久删除'
             : trash
             ? '已移入回收站'
+            : entry.private
+            ? '已恢复到私密记录'
             : '已恢复到时间线',
         action: trash
             ? SnackBarAction(
@@ -568,7 +706,31 @@ class _TimelinePageState extends State<TimelinePage> {
     }
   }
 
+  Future<void> _collection(Collection c) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TimelinePage(widget.repository, collection: c),
+      ),
+    );
+    if (mounted) {
+      setState(() => _window = null);
+      await _reload();
+    }
+  }
+
+  Future<void> _sounds() async {
+    final id = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => SoundsPage(widget.repository)),
+    );
+    if (!mounted || id == null) return;
+    final entry = await widget.repository.getEntry(id);
+    if (mounted && entry != null) await _detail(entry);
+  }
+
   Future<void> _detail(Entry entry) async {
+    ScaffoldMessenger.of(context).clearSnackBars();
     final note = entry.note;
     final time = note.wallTime;
     final action = await showModalBottomSheet<_Action>(
@@ -583,9 +745,46 @@ class _TimelinePageState extends State<TimelinePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${dateText(time)}  ${clockText(time)}',
-                style: TextStyle(color: Theme.of(sheet).colorScheme.primary),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${dateText(time)}  ${clockText(time)}',
+                      style: TextStyle(
+                        color: Theme.of(sheet).colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                  if (!widget.trash) ...[
+                    IconButton(
+                      tooltip: entry.favorite ? '取消珍藏' : '珍藏',
+                      icon: Icon(
+                        entry.favorite
+                            ? Icons.favorite
+                            : Icons.favorite_outline,
+                      ),
+                      onPressed: () => Navigator.pop(sheet, _Action.favorite),
+                    ),
+                    PopupMenuButton<_Action>(
+                      tooltip: '手记标记',
+                      onSelected: (a) => Navigator.pop(sheet, a),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: _Action.firstTime,
+                          child: Text(entry.firstTime ? '取消人生第一次' : '标记为人生第一次'),
+                        ),
+                        const PopupMenuItem(
+                          value: _Action.traits,
+                          child: Text('心情与状态'),
+                        ),
+                        PopupMenuItem(
+                          value: _Action.privacy,
+                          child: Text(entry.private ? '取消私密' : '设为私密'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 16),
               Flexible(
@@ -595,6 +794,16 @@ class _TimelinePageState extends State<TimelinePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (entry.firstTime ||
+                            entry.traits.description.isNotEmpty)
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (entry.firstTime) const Text('人生第一次  '),
+                              for (final m in entry.traits.moods) MoodIcon(m),
+                              Text(entry.traits.description),
+                            ],
+                          ),
                         if (entry.labels.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
@@ -727,7 +936,11 @@ class _TimelinePageState extends State<TimelinePage> {
               : widget.anniversary
               ? const Text('那年今日')
               : widget.trash
-              ? const Text('回收站')
+              ? Text(widget.collection == Collection.private ? '私密回收站' : '回收站')
+              : widget.collection != null
+              ? Text(widget.collection!.title)
+              : _cinema
+              ? const Text('回忆')
               : Row(
                   children: [
                     const LifeMark(),
@@ -748,6 +961,24 @@ class _TimelinePageState extends State<TimelinePage> {
                   ],
                 ),
           actions: [
+            if (widget.collection == Collection.private && !widget.trash)
+              IconButton(
+                tooltip: '私密回收站',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TimelinePage(
+                        widget.repository,
+                        trash: true,
+                        collection: Collection.private,
+                      ),
+                    ),
+                  );
+                  if (mounted) await _reload();
+                },
+              ),
             if (root && !_cinema)
               IconButton(
                 tooltip: '分类与标签',
@@ -779,6 +1010,8 @@ class _TimelinePageState extends State<TimelinePage> {
                     (_Menu.anniversary, Icons.history_rounded, '那年今日'),
                     if (_cinema)
                       (_Menu.statistics, Icons.bar_chart_rounded, '记录统计'),
+                    if (PreferencesScope.of(context) != null)
+                      (_Menu.private, Icons.lock_outline, '私密记录'),
                     (_Menu.space, Icons.storage_outlined, '存储空间'),
                     (_Menu.trash, Icons.delete_outline, '回收站'),
                     if (widget.repository.hasStorage)
@@ -910,12 +1143,18 @@ class _TimelinePageState extends State<TimelinePage> {
                     )
                   : _window == null
                   ? const Center(child: CircularProgressIndicator())
-                  : Memories(
-                      window: _window!,
-                      onSelect: _browse,
-                      onOpen: (entry) {
-                        if (!_capturing && !_loading) _detail(entry);
-                      },
+                  : MemoryCenter(
+                      favorite: () => _collection(Collection.favorites),
+                      firsts: () => _collection(Collection.firsts),
+                      sounds: _sounds,
+                      today: () => _menu(_Menu.anniversary),
+                      child: Memories(
+                        window: _window!,
+                        onSelect: _browse,
+                        onOpen: (entry) {
+                          if (!_capturing && !_loading) _detail(entry);
+                        },
+                      ),
                     )
             : SafeArea(
                 child: CustomScrollView(
@@ -1073,6 +1312,10 @@ class _TimelinePageState extends State<TimelinePage> {
                         hasScrollBody: false,
                         child: widget.anniversary
                             ? const Center(child: Text('往年的今天还没有记录'))
+                            : widget.collection != null && !widget.trash
+                            ? Center(
+                                child: Text('还没有${widget.collection!.title}'),
+                              )
                             : _selected != null
                             ? Center(
                                 child: Text(

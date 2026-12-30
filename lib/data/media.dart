@@ -6,9 +6,14 @@ class MediaItem {
     this.file,
     this.audio,
     this.durationMs, {
+    this.audioTitle = '',
+    this.audioCategory = '',
+    this.audioFavorite = false,
     this.video = false,
     this.removed = false,
   });
+  final String audioTitle, audioCategory;
+  final bool audioFavorite;
   final bool video;
   final bool removed;
   bool get photo => !audio && !video;
@@ -17,6 +22,9 @@ class MediaItem {
     file,
     row.read<String>('kind') == 'audio',
     row.readNullable<int>('duration_ms'),
+    audioTitle: row.read('audio_title'),
+    audioCategory: row.read('audio_category'),
+    audioFavorite: row.read<int>('audio_favorite') == 1,
     video: row.read<String>('kind') == 'video',
     removed: row.readNullable<int>('removed_at') != null,
   );
@@ -26,7 +34,7 @@ class MediaItem {
   final int? durationMs;
 }
 
-enum Capture { camera, gallery, voice, video, videoGallery }
+enum Capture { camera, gallery, album, voice, video, videoGallery }
 
 typedef Inspection = ({Note? taken, int? duration});
 typedef Inspector = Future<Inspection> Function(File, bool);
@@ -83,6 +91,7 @@ class PendingCapture {
   final String entryId;
   final bool append;
   final Note started;
+  File get plan => File(p.join(folder.path, 'album.json'));
   File get recording => File(p.join(folder.path, 'take.m4a'));
   File get manifest => File(p.join(folder.path, 'files.json'));
   File get request => File(p.join(folder.path, 'request.json'));
@@ -209,6 +218,7 @@ extension MediaStorage on EntryRepository {
   }) async {
     final sources = jsonDecode(await op.manifest.readAsString()) as List;
     if (sources.isEmpty) throw StateError('没有素材');
+    if (op.kind == Capture.album) throw StateError('请先确认分组');
     final firstId = sources.first['id'] as String;
     final existing = await _db
         .customSelect(

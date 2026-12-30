@@ -130,7 +130,7 @@ Future<LocalLibrary?> _inspectLibrary(File file) async {
       try {
         db.execute('PRAGMA trusted_schema=OFF');
         Object? value(String q) => db.select(q).single.values.first;
-        if (value('PRAGMA user_version') != 1 ||
+        if (!const {1, _version}.contains(value('PRAGMA user_version')) ||
             value('PRAGMA integrity_check') != 'ok' ||
             db.select('PRAGMA foreign_key_check').isNotEmpty ||
             value('SELECT library_id FROM library_info') == null) {

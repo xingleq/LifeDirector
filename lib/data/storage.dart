@@ -90,7 +90,7 @@ extension LibrarySpace on EntryRepository {
     }
     final trashed = await _db
         .customSelect(
-          'SELECT count(*) AS n FROM entries WHERE deleted_at IS NOT NULL',
+          'SELECT count(*) AS n FROM public_entries WHERE deleted_at IS NOT NULL',
         )
         .getSingle();
     int? free, previous;
@@ -126,7 +126,7 @@ extension LibrarySpace on EntryRepository {
           .customSelect(
             '''
       SELECT e.*,count(m.id) AS n,coalesce(sum(m.byte_size),0) AS bytes
-      FROM entries e LEFT JOIN media_assets m ON m.entry_id=e.id
+      FROM public_entries e LEFT JOIN media_assets m ON m.entry_id=e.id
       WHERE e.deleted_at IS NOT NULL GROUP BY e.id ORDER BY bytes DESC,e.id
       LIMIT ? OFFSET ?
     ''',
@@ -149,7 +149,7 @@ extension LibrarySpace on EntryRepository {
         .customSelect(
           '''
      SELECT m.*,e.title,e.body,e.occurred_at,e.offset_minutes FROM media_assets m
-     JOIN entries e ON e.id=m.entry_id WHERE e.deleted_at IS NULL
+     JOIN public_entries e ON e.id=m.entry_id WHERE e.deleted_at IS NULL
      AND m.removed_at IS ${group == StorageGroup.removed ? 'NOT NULL' : 'NULL'}
      ${kind == null ? '' : 'AND m.kind=?'} ORDER BY m.byte_size DESC,m.id LIMIT ? OFFSET ?
    ''',

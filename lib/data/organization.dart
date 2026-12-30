@@ -24,16 +24,26 @@ class LabelFilter {
 }
 
 extension Organization on EntryRepository {
-  Future<List<Label>> labels(LabelKind kind) async =>
-      (await _db
-              .customSelect(
-                'SELECT * FROM ${kind.table} ORDER BY name COLLATE NOCASE',
-              )
-              .get())
-          .map(_label)
-          .toList();
+  Future<List<Label>> labels(LabelKind kind, {bool private = false}) async {
+    final uses = kind == LabelKind.category
+        ? 'SELECT 1 FROM public_entries e WHERE e.category_id=l.id'
+        : 'SELECT 1 FROM entry_tags t JOIN public_entries e ON t.entry_id=e.id WHERE t.tag_id=l.id';
+    final where = private ? '' : 'WHERE l.private_use=0 OR EXISTS ($uses)';
+    return (await _db
+            .customSelect(
+              'SELECT * FROM ${kind.table} l $where ORDER BY name COLLATE NOCASE',
+            )
+            .get())
+        .map(_label)
+        .toList();
+  }
 
-  Future<Label> saveLabel(LabelKind kind, String value, {String? id}) async {
+  Future<Label> saveLabel(
+    LabelKind kind,
+    String value, {
+    String? id,
+    bool private = false,
+  }) async {
     final name = value.trim();
     if (name.isEmpty || name.length > 64) {
       throw ArgumentError('名称需为 1 至 64 个字符');
@@ -41,8 +51,8 @@ extension Organization on EntryRepository {
     final key = id ?? const Uuid().v4();
     if (id == null) {
       await _db.customStatement(
-        'INSERT INTO ${kind.table}(id,name) VALUES (?,?)',
-        [key, name],
+        'INSERT INTO ${kind.table}(id,name,private_use) VALUES (?,?,?)',
+        [key, name, private ? 1 : 0],
       );
     } else {
       await _db.customStatement('UPDATE ${kind.table} SET name=? WHERE id=?', [

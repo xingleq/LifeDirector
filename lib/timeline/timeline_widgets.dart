@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/journal.dart';
 import 'editor.dart';
+import 'moods.dart';
 import 'media_widgets.dart';
 import 'recorder.dart';
 import '../style.dart';
@@ -101,6 +102,20 @@ class TimelineCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        for (final mood in entry.traits.moods)
+                          MoodIcon(mood, size: 23),
+                        if (entry.favorite)
+                          Icon(
+                            Icons.favorite_rounded,
+                            size: 17,
+                            color: colors.primary,
+                          ),
+                        if (entry.firstTime)
+                          Icon(
+                            Icons.spa_outlined,
+                            size: 17,
+                            color: colors.primary,
+                          ),
                         if (entry.hasDraft)
                           Text('有草稿', style: theme.textTheme.labelSmall),
                       ],

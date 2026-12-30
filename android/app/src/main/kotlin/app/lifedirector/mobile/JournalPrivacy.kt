@@ -17,10 +17,11 @@ internal class JournalPrivacy(private val activity: Activity) {
     private var target: Boolean? = null
     private var signal: CancellationSignal? = null
     private val request = 4822
+    private var privatePage = false
 
     fun updateWindow() {
         val secure = WindowManager.LayoutParams.FLAG_SECURE
-        if (prefs.getBoolean("lock", false) || prefs.getBoolean("shield", false)) {
+        if (privatePage || prefs.getBoolean("lock", false) || prefs.getBoolean("shield", false)) {
             activity.window.addFlags(secure)
         } else {
             activity.window.clearFlags(secure)
@@ -32,7 +33,12 @@ internal class JournalPrivacy(private val activity: Activity) {
             "read" -> result.success(prefs.all)
             "unlock" -> authenticate(null, result)
             "lock" -> authenticate(call.arguments as Boolean, result)
-            "theme", "days", "ideas", "shield" -> {
+            "privatePage" -> {
+                privatePage = call.arguments as Boolean
+                updateWindow()
+                result.success(true)
+            }
+            "theme", "days", "ideas", "shield", "welcomed" -> {
                 val edit = prefs.edit()
                 when (call.method) {
                     "theme", "days" -> edit.putInt(call.method, call.arguments as Int)

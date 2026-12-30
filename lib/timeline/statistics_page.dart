@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/journal.dart';
 import '../style.dart';
 import 'recorder.dart';
+import 'moods.dart';
 
 class StatisticsPage extends StatefulWidget {
   const StatisticsPage(this.repo, this.initial, {super.key});
@@ -163,6 +164,14 @@ class _StatisticsState extends State<StatisticsPage> {
                         ),
                       ),
                       const SizedBox(height: 18),
+                      if (data.firsts > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(
+                            '${annual ? "这一年" : "这个月"}，你记录了 ${data.firsts} 个「人生第一次」。',
+                            style: TextStyle(color: colors.primary),
+                          ),
+                        ),
                       Text(
                         annual ? '每月手记' : '每日手记',
                         style: Theme.of(ctx).textTheme.titleMedium,
@@ -179,6 +188,8 @@ class _StatisticsState extends State<StatisticsPage> {
                         style: Theme.of(ctx).textTheme.bodySmall,
                       ),
                       if (data.count > 0) ...[
+                        if (!annual)
+                          MoodMonth(widget.repo, focus, key: ValueKey(focus)),
                         const Divider(height: 32),
                         Text('素材', style: Theme.of(ctx).textTheme.titleMedium),
                         for (final kind in [

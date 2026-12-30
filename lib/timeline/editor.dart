@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/journal.dart';
+import 'moods.dart';
 
 String clockText(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
@@ -47,6 +48,7 @@ class NoteEditor extends StatefulWidget {
 
 class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   late final _original = widget.entry?.note ?? Note.at(DateTime.now());
+  late Traits traits = widget.entry?.traits ?? const Traits();
   late Note _time = widget.draft ?? _original;
   late final _title = TextEditingController(
     text: (widget.draft ?? _original).title,
@@ -122,7 +124,11 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     try {
       await _writes;
       if (save) {
-        await widget.repository.save(_note, id: widget.entry?.id);
+        await widget.repository.save(
+          _note,
+          id: widget.entry?.id,
+          traits: traits,
+        );
       } else {
         await widget.repository.writeDraft(
           widget.entry?.id,
@@ -236,6 +242,27 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
                   ),
                 ),
                 const Divider(),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: traits.moods.isEmpty
+                        ? const Icon(Icons.wb_sunny_outlined, size: 18)
+                        : MoodIcon(traits.moods.first),
+                    label: Text(
+                      traits.description.isEmpty
+                          ? '心情与状态（选填）'
+                          : traits.description,
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final chosen = await pickTraits(context, traits);
+                            if (mounted && chosen != null) {
+                              setState(() => traits = chosen);
+                            }
+                          },
+                  ),
+                ),
                 TextField(
                   autofocus: true,
                   controller: _body,

@@ -62,8 +62,15 @@ Future<BackupInfo> _snapshotInfo(
         db.select(statement).single.values.first;
     const objects =
         "SELECT type,name,tbl_name,replace(sql,char(13)||char(10),char(10)) AS sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name";
-    if (scalar('PRAGMA user_version') != 1 ||
-        jsonEncode(db.select(objects).map((r) => Map.of(r)).toList()) !=
+    final version = scalar('PRAGMA user_version');
+    // Authenticate the old snapshot as-is. Only the confirmed local copy
+    // goes through JournalDatabase.open and is migrated before switching.
+    if (version == 2) {
+      expected.execute(_upgradeV2);
+    } else if (!restoring || version != 1) {
+      throw const FormatException('不支持的数据库版本');
+    }
+    if (jsonEncode(db.select(objects).map((r) => Map.of(r)).toList()) !=
             jsonEncode(
               expected.select(objects).map((r) => Map.of(r)).toList(),
             ) ||
@@ -97,7 +104,7 @@ Future<BackupInfo> _snapshotInfo(
     }
     final info = <String, dynamic>{
       'format': 1,
-      'schema': 1,
+      'schema': version,
       'library': scalar('SELECT library_id FROM library_info'),
       'snapshot': original == null
           ? const Uuid().v4()

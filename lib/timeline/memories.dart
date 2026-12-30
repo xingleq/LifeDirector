@@ -260,82 +260,92 @@ class Memories extends StatelessWidget {
                       ],
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 70,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < window.frames.length; i++)
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
-                              child: Semantics(
-                                button: true,
-                                selected: page == window.start + i,
-                                label: '第 ${window.start + i + 1} 条记录',
-                                child: GestureDetector(
-                                  onTap: () => onSelect(window.start + i),
-                                  child: Container(
-                                    foregroundDecoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(11),
-                                      border: page == window.start + i
-                                          ? Border.all(
-                                              color: accent,
-                                              width: 2.5,
-                                            )
-                                          : null,
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(11),
-                                    ),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        _cover(context, window.frames[i]),
-                                        ColoredBox(
-                                          color: page == window.start + i
-                                              ? Colors.black12
-                                              : Colors.black38,
-                                        ),
-                                        Positioned(
-                                          bottom: 6,
-                                          left: 7,
-                                          right: 7,
-                                          child: FittedBox(
-                                            alignment: Alignment.centerLeft,
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              '${window.frames[i].note.wallTime.month}/${window.frames[i].note.wallTime.day}',
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        for (int i = window.frames.length; i < 5; i++)
-                          const Spacer(),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 17),
+                  const SizedBox(height: 16),
                 ],
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class MemoryCenter extends StatelessWidget {
+  const MemoryCenter({
+    super.key,
+    required this.child,
+    required this.favorite,
+    required this.firsts,
+    required this.sounds,
+    required this.today,
+  });
+  final Widget child;
+  final VoidCallback favorite, firsts, sounds, today;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final actions = [
+      (Icons.favorite_border_rounded, '珍藏回忆', favorite),
+      (Icons.graphic_eq_rounded, '声音记忆', sounds),
+      (Icons.spa_outlined, '人生第一次', firsts),
+      (Icons.history_rounded, '那年今日', today),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        final large =
+            MediaQuery.textScalerOf(context).scale(14) > 19 ||
+            box.maxWidth < 308;
+        final cols = large ? 1 : 2;
+        final height = max(310.0, box.maxHeight - (large ? 300 : 166));
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            SizedBox(height: height, child: child),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final a in actions)
+                    SizedBox(
+                      width: (box.maxWidth - 32 - (cols - 1) * 10) / cols,
+                      child: Material(
+                        borderRadius: BorderRadius.circular(18),
+                        clipBehavior: Clip.antiAlias,
+                        color: theme.brightness == Brightness.dark
+                            ? c.surfaceContainerHighest
+                            : c.surfaceContainerLow,
+                        child: InkWell(
+                          onTap: a.$3,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 19,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(a.$1, color: c.primary, size: 23),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    a.$2,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

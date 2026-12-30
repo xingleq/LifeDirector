@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'style.dart';
+import 'opening.dart';
 
 class JournalPreferences extends ChangeNotifier {
   JournalPreferences({MethodChannel? channel})
@@ -23,6 +24,23 @@ class JournalPreferences extends ChangeNotifier {
       ideas = true,
       busy = false;
   int theme = 0, days = 7;
+  bool welcomed = true, privatePage = false;
+  Future<bool> verify() async {
+    if (_channel == null || busy || locked) return false;
+    try {
+      return await _channel.invokeMethod<bool>('unlock') == true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> protectPrivate(bool active) async {
+    if (await _channel?.invokeMethod<bool>('privatePage', active) != true) {
+      throw StateError('无法保护屏幕');
+    }
+    privatePage = active;
+  }
+
   String? error;
   bool night(DateTime now) => theme == 0 ? isNight(now) : theme == 2;
 
@@ -35,6 +53,7 @@ class JournalPreferences extends ChangeNotifier {
       locked = lock;
       shield = data['shield'] ?? false;
       ideas = data['ideas'] ?? true;
+      welcomed = data['welcomed'] ?? false;
       theme = data['theme'] ?? 0;
       days = data['days'] ?? 7;
       ready = true;
@@ -46,7 +65,7 @@ class JournalPreferences extends ChangeNotifier {
   }
 
   void background() {
-    if (lock && !locked) {
+    if ((lock || privatePage) && !locked) {
       locked = true;
       error = null;
       FocusManager.instance.primaryFocus?.unfocus();
@@ -66,6 +85,8 @@ class JournalPreferences extends ChangeNotifier {
         return;
       }
       switch (key) {
+        case 'welcomed':
+          welcomed = true;
         case 'unlock':
           locked = false;
         case 'lock':
@@ -114,6 +135,9 @@ class _JournalGateState extends State<JournalGate> {
   Widget build(BuildContext context) {
     final settings = PreferencesScope.of(context)!;
     final blocked = !settings.ready || settings.locked;
+    if (!settings.ready && !settings.failed && !opened) {
+      return const ColoredBox(color: Color(0xff0d0b2b));
+    }
     if (!blocked) opened = true;
     return Stack(
       fit: StackFit.expand,
@@ -290,10 +314,20 @@ class SettingsPage extends StatelessWidget {
             const Center(child: LifeMark()),
             const SizedBox(height: 8),
             const Text(
-              'Life Director 手记  ·  1.0.0',
+              'Life Director 手记  ·  1.1.0',
               textAlign: TextAlign.center,
             ),
             const Text('本地记录，手动加密备份', textAlign: TextAlign.center),
+            TextButton(
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (page) =>
+                      Opening(replay: true, onEnter: () => Navigator.pop(page)),
+                ),
+              ),
+              child: const Text('关于 Life Director · 重看序言'),
+            ),
           ],
         ),
       ),

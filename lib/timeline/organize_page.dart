@@ -4,7 +4,14 @@ import 'editor.dart';
 import 'recorder.dart';
 
 class OrganizePage extends StatefulWidget {
-  const OrganizePage(this.repo, this.initial, {this.entry, super.key});
+  const OrganizePage(
+    this.repo,
+    this.initial, {
+    this.entry,
+    this.private = false,
+    super.key,
+  });
+  final bool private;
   final EntryRepository repo;
   final LabelFilter initial;
   final String? entry;
@@ -27,7 +34,7 @@ class _OrganizeState extends State<OrganizePage> {
   Future<void> _load() async {
     try {
       for (final kind in LabelKind.values) {
-        catalog[kind] = await widget.repo.labels(kind);
+        catalog[kind] = await widget.repo.labels(kind, private: widget.private);
       }
     } catch (_) {
       _message('读取分类和标签失败');
@@ -89,7 +96,12 @@ class _OrganizeState extends State<OrganizePage> {
         if (kind == LabelKind.category && category == label.id) category = null;
         if (kind == LabelKind.tag) tags.remove(label.id);
       } else {
-        final saved = await widget.repo.saveLabel(kind, name, id: label?.id);
+        final saved = await widget.repo.saveLabel(
+          kind,
+          name,
+          id: label?.id,
+          private: widget.private,
+        );
         if (label == null) {
           if (kind == LabelKind.category) {
             category = saved.id;

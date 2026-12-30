@@ -76,6 +76,42 @@ void main() {
     await repo.close();
     await dir.delete(recursive: true);
   });
+  test('V2 加密快照保留私密标记、心情和独立录音信息', () async {
+    final id = await repo.save(Note.at(DateTime(2025), title: '旧时的雨'));
+    final capture = await repo.beginCapture(Capture.voice, entryId: id);
+    await capture.recording.writeAsBytes([12, 45, 67]);
+    await capture.select([capture.recording]);
+    await repo.commitCapture(
+      capture,
+      inspect: (_, _) async => (duration: 3200, taken: null),
+    );
+    final audio = (await repo.sounds()).single.media;
+    await repo.renameSound(
+      audio.id,
+      title: '雨声',
+      category: '自然',
+      favorite: true,
+    );
+    await repo.mark(
+      id,
+      favorite: true,
+      firstTime: true,
+      private: true,
+      traits: const Traits([Mood.calm], ['慢下来']),
+    );
+    final info = await repo.exportBackup(password);
+    expect(info!.manifest['schema'], 2);
+    await repo.mark(id, private: false);
+    expect((await repo.backupStatus()).changes['entry.upsert'], 1);
+    expect(await repo.restoreBackup(password, (_) async => true), true);
+    expect(await repo.sounds(), isEmpty);
+    expect(await repo.list(), isEmpty);
+    final entry = (await repo.list(collection: Collection.private)).single;
+    expect(entry.favorite && entry.firstTime, true);
+    expect(entry.traits.description, '平静 · 慢下来');
+    expect(entry.media.single.audioTitle, '雨声');
+    expect(entry.media.single.audioFavorite, true);
+  });
   test('主库无法打开时可在独立目录恢复，失败取消均不改原库', () async {
     await repo.save(Note.at(DateTime(2026), title: '备份中的手记'));
     await Directory(p.join(libraries.path, 'main', 'media')).create();

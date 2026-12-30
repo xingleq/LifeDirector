@@ -23,7 +23,14 @@ MediaTotals _totals(QueryRow row) => (
 );
 
 class JournalStats {
-  const JournalStats(this.daily, this.categories, this.tags, this.media);
+  const JournalStats(
+    this.daily,
+    this.categories,
+    this.tags,
+    this.media,
+    this.firsts,
+  );
+  final int firsts;
   final Map<DateTime, int> daily;
   final List<({String? name, int count})> categories, tags;
   final Map<String, MediaTotals> media;
@@ -50,7 +57,7 @@ extension Insights on EntryRepository {
   Future<int> anniversaryCount(DateTime today) async =>
       (await _db
               .customSelect(
-                'SELECT count(*) AS n FROM entries e WHERE $_anniversaryWhere',
+                'SELECT count(*) AS n FROM public_entries e WHERE $_anniversaryWhere',
                 variables: _anniversaryArgs(today),
               )
               .getSingle())
@@ -65,7 +72,7 @@ extension Insights on EntryRepository {
         .customSelect(
           '''
    SELECT e.*, EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
-   FROM entries e WHERE $_anniversaryWhere
+   FROM public_entries e WHERE $_anniversaryWhere
    ${after == null ? '' : 'AND (occurred_at,id)<(?,?)'}
    ORDER BY occurred_at DESC,id DESC LIMIT ?
   ''',
@@ -106,8 +113,8 @@ extension Insights on EntryRepository {
     final days = await _db
         .customSelect(
           '''
-   SELECT CAST(($_wall-?)/86400000 AS INTEGER) AS offset_day,count(*) AS n
-   FROM entries e WHERE $period GROUP BY offset_day ORDER BY offset_day
+   SELECT CAST(($_wall-?)/86400000 AS INTEGER) AS offset_day,count(*) AS n,sum(e.first_time) AS firsts
+   FROM public_entries e WHERE $period GROUP BY offset_day ORDER BY offset_day
   ''',
           variables: [Variable(_midnight(start)), ...args],
         )
@@ -117,7 +124,7 @@ extension Insights on EntryRepository {
           ? 'JOIN entry_tags et ON et.entry_id=e.id JOIN tags l ON l.id=et.tag_id'
           : 'LEFT JOIN categories l ON l.id=e.category_id';
       final rows = await _db.customSelect('''
-    SELECT l.name,count(*) AS n FROM entries e $join WHERE $period
+    SELECT l.name,count(*) AS n FROM public_entries e $join WHERE $period
     GROUP BY l.id ORDER BY n DESC,l.name COLLATE NOCASE,l.id
    ''', variables: args).get();
       return [
@@ -128,7 +135,7 @@ extension Insights on EntryRepository {
 
     final media = await _db.customSelect('''
     SELECT m.kind,count(*) AS n,sum(m.byte_size) AS bytes,coalesce(sum(m.duration_ms),0) AS duration
-    FROM entries e JOIN media_assets m ON m.entry_id=e.id
+    FROM public_entries e JOIN media_assets m ON m.entry_id=e.id
     WHERE $period AND m.removed_at IS NULL GROUP BY m.kind
   ''', variables: args).get();
     return JournalStats(
@@ -141,6 +148,7 @@ extension Insights on EntryRepository {
       await breakdown(false),
       await breakdown(true),
       {for (final r in media) r.read<String>('kind'): _totals(r)},
+      days.fold<int>(0, (sum, row) => sum + row.read<int>('firsts')),
     );
   });
 }

@@ -12,7 +12,8 @@ enum Source {
   voice('录音', Icons.mic_none_rounded, Capture.voice),
   video('录像', Icons.videocam_outlined, Capture.video),
   videoGallery('导入视频', Icons.video_library_outlined, Capture.videoGallery),
-  text('文字', Icons.edit_note_rounded, null);
+  text('文字', Icons.edit_note_rounded, null),
+  album('整理过去的回忆', Icons.auto_awesome_motion_outlined, Capture.album);
 
   const Source(this.label, this.icon, this.kind);
   final String label;
@@ -45,7 +46,9 @@ Future<Source?> selectSource(
               Wrap(
                 alignment: WrapAlignment.center,
                 children: [
-                  for (final source in Source.values)
+                  for (final source in Source.values.where(
+                    (s) => s != Source.album,
+                  ))
                     if (!append || source != Source.text)
                       SizedBox(
                         width: (MediaQuery.sizeOf(context).width - 34) / 3,
@@ -80,6 +83,13 @@ Future<Source?> selectSource(
                       ),
                 ],
               ),
+              if (!append)
+                ListTile(
+                  leading: Icon(Source.album.icon),
+                  title: Text(Source.album.label),
+                  subtitle: const Text('按拍摄日期整理照片，导入前可预览'),
+                  onTap: () => Navigator.pop(sheet, Source.album),
+                ),
               const SizedBox(height: 12),
               Text(
                 append ? '保留原记录的时间和内容' : '相册支持多选，所选照片保存在同一条记录中',
@@ -111,6 +121,7 @@ Future<List<File>> pickSource(
     case Capture.voice:
       final file = await recordVoice(context, op.recording, prompt: prompt);
       return [?file];
+    case Capture.album:
     case Capture.gallery:
       final files = await ImagePicker().pickMultiImage(
         requestFullMetadata: false,
