@@ -9,6 +9,9 @@ import 'capture.dart';
 import '../style.dart';
 import 'calendar.dart';
 import 'memories.dart';
+import 'statistics_page.dart';
+import 'storage_page.dart';
+import 'inspiration.dart';
 import 'backup_page.dart';
 import 'editor.dart';
 import 'media_widgets.dart';
@@ -16,13 +19,21 @@ import 'organize_page.dart';
 import 'timeline_widgets.dart';
 
 class TimelinePage extends StatefulWidget {
-  const TimelinePage(this.repository, {super.key, this.trash = false});
+  const TimelinePage(
+    this.repository, {
+    super.key,
+    this.trash = false,
+    this.anniversary = false,
+  });
+  final bool anniversary;
   final EntryRepository repository;
   final bool trash;
 
   @override
   State<TimelinePage> createState() => _TimelinePageState();
 }
+
+enum _Menu { anniversary, statistics, space, trash, backup, inspiration }
 
 enum _Action { edit, append, trash, restore, purge, organize, attachments }
 
@@ -54,12 +65,96 @@ class _TimelinePageState extends State<TimelinePage> {
   Map<int, DayPreview> _days = {};
   DateTime get _focus => _selected ?? _today;
 
+  bool get _main => !widget.trash && !widget.anniversary;
+  int _anniversaries = 0;
+  bool _hidden = true;
+  int _step = 0;
+  bool get _front =>
+      _main && !_cinema && !_searching && !_filter.active && _selected == null;
+  Future<void> _readPrompt(DateTime today) async {
+    final hidden = await widget.repository.inspirationHidden(today);
+    if (mounted && _today == today) setState(() => _hidden = hidden);
+  }
+
+  Future<void> _hide(bool hidden) async {
+    setState(() => _hidden = hidden);
+    try {
+      await widget.repository.hideInspiration(hidden ? _today : null);
+    } catch (_) {
+      if (mounted) _message('偏好设置未能保存到本机');
+    }
+  }
+
+  Future<void> _menu(_Menu choice) async {
+    if (_capturing || _openingEditor) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    final repo = widget.repository;
+    switch (choice) {
+      case _Menu.inspiration:
+        _home();
+        _filter = const LabelFilter();
+        await _hide(false);
+        break;
+      case _Menu.statistics:
+        final date = await Navigator.push<DateTime>(
+          context,
+          MaterialPageRoute(builder: (_) => StatisticsPage(repo, _focus)),
+        );
+        if (date == null || !mounted) return;
+        _home();
+        _filter = const LabelFilter();
+        _selected = date;
+        break;
+      case _Menu.anniversary:
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => TimelinePage(repo, anniversary: true),
+          ),
+        );
+        break;
+      case _Menu.space:
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => StoragePage(repo)),
+        );
+        break;
+      case _Menu.trash:
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => TimelinePage(repo, trash: true)),
+        );
+        break;
+      case _Menu.backup:
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => BackupPage(repo)),
+        );
+        if (!mounted) return;
+        _filter = const LabelFilter();
+        _home();
+        _position = 0;
+        _days = {};
+        break;
+    }
+    if (!mounted) return;
+    _window = null;
+    await _reload(
+      reset:
+          choice == _Menu.statistics ||
+          choice == _Menu.backup ||
+          choice == _Menu.inspiration,
+    );
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final today = JournalDay.of(context);
     if (!_started || !DateUtils.isSameDay(_today, today)) {
       _today = today;
+      _step = 0;
+      if (_main) _readPrompt(today);
       _started = true;
       _reload();
     }
@@ -99,7 +194,7 @@ class _TimelinePageState extends State<TimelinePage> {
   @override
   void initState() {
     super.initState();
-    if (!widget.trash && widget.repository.hasStorage) {
+    if (_main && widget.repository.hasStorage) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _capture();
       });
@@ -140,23 +235,32 @@ class _TimelinePageState extends State<TimelinePage> {
         });
         return;
       }
-      final rows = await widget.repository.list(
-        day: _selected,
-        trash: widget.trash,
-        query: _search.text,
-        filter: _filter,
-        after: append ? _entries.last : null,
-        limit: limit + 1,
-      );
+      final rows = widget.anniversary
+          ? await widget.repository.anniversaries(
+              _today,
+              after: append ? _entries.last : null,
+              limit: limit + 1,
+            )
+          : await widget.repository.list(
+              day: _selected,
+              trash: widget.trash,
+              query: _search.text,
+              filter: _filter,
+              after: append ? _entries.last : null,
+              limit: limit + 1,
+            );
       if (!mounted || request != _request) return;
-      final days = widget.trash || append || _searching
+      final anniversaries = _front && !append
+          ? await widget.repository.anniversaryCount(_today)
+          : _anniversaries;
+      final days = !_main || append || _searching
           ? _days
           : await widget.repository.monthDays(_focus);
-      final draft =
-          !widget.trash && await widget.repository.draft(null) != null;
+      final draft = _main && await widget.repository.draft(null) != null;
       if (!mounted || request != _request) return;
       setState(() {
         _days = days;
+        _anniversaries = anniversaries;
         _draft = draft;
         if (!append) _entries.clear();
         _entries.addAll(rows.take(limit));
@@ -242,6 +346,7 @@ class _TimelinePageState extends State<TimelinePage> {
   // restart or retry. A restored picker result always keeps the original target.
   Future<void> _capture({
     Capture? kind,
+    String? prompt,
     Entry? entry,
     bool discard = false,
   }) async {
@@ -277,7 +382,7 @@ class _TimelinePageState extends State<TimelinePage> {
             files = await recoverSource(op);
           } else {
             if (!mounted) return;
-            files = await pickSource(context, op);
+            files = await pickSource(context, op, prompt: prompt);
           }
         } on PlatformException {
           await repo.discardCapture(op);
@@ -543,7 +648,7 @@ class _TimelinePageState extends State<TimelinePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final root = !widget.trash && !_searching;
+    final root = _main && !_searching;
     return PopScope(
       canPop: !_searching && !_cinema && _selected == null,
       onPopInvokedWithResult: (popped, _) {
@@ -557,7 +662,7 @@ class _TimelinePageState extends State<TimelinePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          titleSpacing: widget.trash ? 0 : 22,
+          titleSpacing: !_main ? 0 : 20,
           title: _searching
               ? TextField(
                   autofocus: true,
@@ -575,6 +680,8 @@ class _TimelinePageState extends State<TimelinePage> {
                   },
                   onSubmitted: (_) => _reload(reset: true),
                 )
+              : widget.anniversary
+              ? const Text('那年今日')
               : widget.trash
               ? const Text('回收站')
               : Row(
@@ -606,7 +713,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   color: _filter.active ? colors.primary : null,
                 ),
               ),
-            if (!widget.trash)
+            if (_main)
               IconButton(
                 tooltip: _searching ? '关闭搜索' : '搜索',
                 onPressed: _toggleSearch,
@@ -614,44 +721,48 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
             if (root && !_cinema)
               IconButton(
-                tooltip: '回收站',
-                onPressed: () async {
-                  ScaffoldMessenger.of(context).clearSnackBars();
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          TimelinePage(widget.repository, trash: true),
+                tooltip: '记录统计',
+                icon: const Icon(Icons.bar_chart_rounded),
+                onPressed: _capturing ? null : () => _menu(_Menu.statistics),
+              ),
+            if (root)
+              PopupMenuButton<_Menu>(
+                tooltip: '更多',
+                enabled: !_capturing,
+                onSelected: _menu,
+                itemBuilder: (_) => [
+                  for (final option in [
+                    (_Menu.anniversary, Icons.history_rounded, '那年今日'),
+                    if (_cinema)
+                      (_Menu.statistics, Icons.bar_chart_rounded, '记录统计'),
+                    (_Menu.space, Icons.storage_outlined, '存储空间'),
+                    (_Menu.trash, Icons.delete_outline, '回收站'),
+                    if (widget.repository.hasStorage)
+                      (_Menu.backup, Icons.shield_outlined, '数据与备份'),
+                    if (_hidden)
+                      (
+                        _Menu.inspiration,
+                        Icons.auto_awesome_outlined,
+                        '显示今日灵感',
+                      ),
+                  ])
+                    PopupMenuItem(
+                      value: option.$1,
+                      enabled:
+                          !_pending ||
+                          option.$1 == _Menu.statistics ||
+                          option.$1 == _Menu.inspiration,
+                      child: Row(
+                        children: [
+                          Icon(option.$2, size: 20),
+                          const SizedBox(width: 12),
+                          Text(option.$3),
+                        ],
+                      ),
                     ),
-                  );
-                  if (mounted) _reload();
-                },
-                icon: const Icon(Icons.delete_outline),
+                ],
               ),
-            if (root && !_cinema && widget.repository.hasStorage)
-              IconButton(
-                tooltip: '数据与备份',
-                icon: const Icon(Icons.shield_outlined),
-                onPressed: _capturing || _pending
-                    ? null
-                    : () async {
-                        ScaffoldMessenger.of(context).clearSnackBars();
-                        await Navigator.push<void>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => BackupPage(widget.repository),
-                          ),
-                        );
-                        if (!mounted) return;
-                        _filter = const LabelFilter();
-                        _home();
-                        _position = 0;
-                        _window = null;
-                        _days = {};
-                        await _reload(reset: true);
-                      },
-              ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
           ],
         ),
         bottomNavigationBar: _progress != null
@@ -783,6 +894,52 @@ class _TimelinePageState extends State<TimelinePage> {
                           ),
                         ),
                       ),
+                    if (_front && _anniversaries > 0)
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.history_rounded,
+                            color: colors.primary,
+                          ),
+                          title: const Text('那年今日'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('$_anniversaries 条回忆'),
+                              const Icon(Icons.chevron_right),
+                            ],
+                          ),
+                          onTap: _capturing || _pending
+                              ? null
+                              : () => _menu(_Menu.anniversary),
+                        ),
+                      ),
+                    if (_front && !_hidden)
+                      SliverToBoxAdapter(
+                        child: Inspiration(
+                          idea: promptFor(_today, _step),
+                          onNext: () => setState(() => _step++),
+                          onHide: () => _hide(true),
+                          onCapture: _capturing || _pending || _openingEditor
+                              ? null
+                              : (kind) => _capture(
+                                  kind: kind,
+                                  prompt: promptFor(_today, _step).text,
+                                ),
+                        ),
+                      ),
+                    if (widget.anniversary)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+                          child: Text(
+                            '${_today.month} 月 ${_today.day} 日 · 往年的这一天',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
                     if (root && _selected != null)
                       SliverToBoxAdapter(
                         child: ListTile(
@@ -819,7 +976,9 @@ class _TimelinePageState extends State<TimelinePage> {
                     if (_entries.isEmpty && !_loading && !_failed)
                       SliverFillRemaining(
                         hasScrollBody: false,
-                        child: _selected != null
+                        child: widget.anniversary
+                            ? const Center(child: Text('往年的今天还没有记录'))
+                            : _selected != null
                             ? Center(
                                 child: Text(
                                   _filter.active ? '当天没有匹配的记录' : '这一天还没有记录',

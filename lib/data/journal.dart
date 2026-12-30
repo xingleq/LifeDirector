@@ -14,6 +14,8 @@ part 'media.dart';
 part 'organization.dart';
 part 'backup.dart';
 part 'browse.dart';
+part 'statistics.dart';
+part 'storage.dart';
 
 /// The same versioned SQL is used by Android and the schema regression tests.
 class JournalDatabase extends GeneratedDatabase {

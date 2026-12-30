@@ -11,6 +11,30 @@ typedef DayPreview = ({int count, MediaItem? cover});
 typedef FilmWindow = ({int total, int index, int start, List<Entry> frames});
 
 extension Browsing on EntryRepository {
+  File get _preference =>
+      File(p.join(_libraries.parent.path, 'inspiration.json'));
+  Future<bool> inspirationHidden(DateTime day) async {
+    if (!hasStorage) return false;
+    try {
+      final file = _preference;
+      if (!await file.exists()) return false;
+      final data = jsonDecode(await file.readAsString());
+      return data is Map && data['hiddenDay'] == _midnight(day);
+    } on FormatException {
+      return false;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<void> hideInspiration(DateTime? day) async {
+    if (hasStorage) {
+      await _writeOnce(_preference, {
+        'hiddenDay': day == null ? null : _midnight(day),
+      });
+    }
+  }
+
   Future<Map<int, DayPreview>> monthDays(DateTime month) async {
     // Include neighboring dates shown in the Monday–Sunday week strip.
     final start = DateTime.utc(month.year, month.month, -5);

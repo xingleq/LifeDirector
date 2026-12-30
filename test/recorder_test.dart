@@ -10,7 +10,7 @@ void main() {
   late bool allowed;
   late File? saved;
 
-  Future<void> launch(WidgetTester tester) async {
+  Future<void> launch(WidgetTester tester, {String? prompt}) async {
     saved = null;
     calls = [];
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -36,7 +36,11 @@ void main() {
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () async {
-                saved = await recordVoice(context, File('take.m4a'));
+                saved = await recordVoice(
+                  context,
+                  File('take.m4a'),
+                  prompt: prompt,
+                );
               },
               child: const Text('录音'),
             ),
@@ -80,6 +84,16 @@ void main() {
     );
     expect(calls.where((e) => e == 'stop').length, 1);
     expect(saved?.path, 'take.m4a');
+  });
+
+  testWidgets('感谢录音保留提示，取消后不保存', (tester) async {
+    allowed = true;
+    await launch(tester, prompt: '给今天留一句谢谢。');
+    expect(find.text('给今天留一句谢谢。'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(calls.where((c) => c == 'start').length, 1);
   });
 
   testWidgets('取消录音不返回文件', (tester) async {

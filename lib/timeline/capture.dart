@@ -94,7 +94,11 @@ Future<Source?> selectSource(
   );
 }
 
-Future<List<File>> pickSource(BuildContext context, PendingCapture op) async {
+Future<List<File>> pickSource(
+  BuildContext context,
+  PendingCapture op, {
+  String? prompt,
+}) async {
   switch (op.kind) {
     case Capture.video:
     case Capture.videoGallery:
@@ -105,7 +109,7 @@ Future<List<File>> pickSource(BuildContext context, PendingCapture op) async {
       );
       return [if (video != null) File(video.path)];
     case Capture.voice:
-      final file = await recordVoice(context, op.recording);
+      final file = await recordVoice(context, op.recording, prompt: prompt);
       return [?file];
     case Capture.gallery:
       final files = await ImagePicker().pickMultiImage(

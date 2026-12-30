@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/journal.dart';
 import 'editor.dart';
 
-String _size(int bytes) {
+String sizeText(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1048576) return '${(bytes / 1024).toStringAsFixed(1)} KB';
   if (bytes < 1073741824) return '${(bytes / 1048576).toStringAsFixed(1)} MB';
@@ -92,7 +92,7 @@ class _BackupPageState extends State<BackupPage> {
             title: const Text('确认切换到这份备份？'),
             content: SingleChildScrollView(
               child: Text(
-                '备份时间  ${dateText(info.created)} ${clockText(info.created)}\n\n${info.count} 条记录（含回收站）\n${info.files} 份附件 · ${_size(info.size)}\n${info.start == null ? "" : "${dateText(info.start!)} 至 ${dateText(info.end!)}\n"}\n校验已通过。旧库会留在本机，可以切回。',
+                '备份时间  ${dateText(info.created)} ${clockText(info.created)}\n\n${info.count} 条记录（含回收站）\n${info.files} 份附件 · ${sizeText(info.size)}\n${info.start == null ? "" : "${dateText(info.start!)} 至 ${dateText(info.end!)}\n"}\n校验已通过。旧库会留在本机，可以切回。',
               ),
             ),
             actions: [
@@ -162,7 +162,7 @@ class _BackupPageState extends State<BackupPage> {
               padding: const EdgeInsets.all(20),
               children: [
                 Text(
-                  '本机原件  ${_size(status.bytes)}',
+                  '本机原件  ${sizeText(status.bytes)}',
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 10),

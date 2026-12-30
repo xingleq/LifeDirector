@@ -64,6 +64,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "noBackupDirectory" -> result.success(noBackupFilesDir.absolutePath)
+                    "availableBytes" -> result.success(noBackupFilesDir.usableSpace)
                     "videoCover" -> {
                         try {
                             val path = call.argument<String>("path")!!

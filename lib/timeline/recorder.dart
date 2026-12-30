@@ -10,18 +10,22 @@ String durationText(Duration duration) {
   return '$minutes:$seconds';
 }
 
-Future<File?> recordVoice(BuildContext context, File destination) =>
-    showModalBottomSheet<File>(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _RecorderSheet(destination),
-    );
+Future<File?> recordVoice(
+  BuildContext context,
+  File destination, {
+  String? prompt,
+}) => showModalBottomSheet<File>(
+  context: context,
+  isDismissible: false,
+  enableDrag: false,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => _RecorderSheet(destination, prompt),
+);
 
 class _RecorderSheet extends StatefulWidget {
-  const _RecorderSheet(this.destination);
+  const _RecorderSheet(this.destination, this.prompt);
+  final String? prompt;
   final File destination;
 
   @override
@@ -182,6 +186,17 @@ class _RecorderState extends State<_RecorderSheet> with WidgetsBindingObserver {
                   child: const Text('关闭'),
                 ),
               ] else ...[
+                if (widget.prompt != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: Text(
+                      widget.prompt!,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        height: 1.65,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 Text(
                   _busy
                       ? '处理中…'

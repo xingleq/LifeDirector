@@ -32,6 +32,8 @@ void main() {
     await repository.save(Note.at(DateTime.now(), title: '游戏记录'));
     await repository.save(Note.at(DateTime.now(), title: '其他记录'));
     await launch(tester);
+    await tester.ensureVisible(find.text('游戏记录'));
+    await tester.pumpAndSettle();
     await tap(tester, find.text('游戏记录'));
     await tap(tester, find.text('分类与标签'));
     await tap(tester, find.text('新建分类'));
@@ -107,7 +109,8 @@ void main() {
     await tap(tester, find.text('解锁隐藏结局'));
     await tap(tester, find.byTooltip('移入回收站'));
     expect(find.text('还没有记录'), findsOneWidget);
-    await tap(tester, find.byTooltip('回收站'));
+    await tap(tester, find.byTooltip('更多'));
+    await tap(tester, find.text('回收站'));
     await tap(tester, find.text('游戏通关'));
     await tap(tester, find.text('恢复'));
     expect(find.text('回收站是空的'), findsOneWidget);
