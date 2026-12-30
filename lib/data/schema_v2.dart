@@ -2,7 +2,6 @@ part of 'journal.dart';
 
 // Apply the identical migration to new libraries, existing V1 libraries and
 // the in-memory reference used to verify V2 snapshots. Never rewrite V1 SQL.
-const _version = 2;
 const _upgradeV2 = '''
 BEGIN IMMEDIATE;
 ALTER TABLE entries ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0,1));

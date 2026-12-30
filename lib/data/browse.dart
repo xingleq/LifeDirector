@@ -50,7 +50,7 @@ extension Browsing on EntryRepository {
      SELECT d.day,m.*,row_number() OVER(PARTITION BY d.day
         ORDER BY d.occurred_at DESC,d.id DESC,m.position) AS rank
      FROM days d JOIN media_assets m ON m.entry_id=d.id
-     WHERE m.removed_at IS NULL AND m.kind IN ('photo','video')
+     WHERE d.id IN (SELECT id FROM suggested_entries) AND m.removed_at IS NULL AND m.kind IN ('photo','video')
     )
     SELECT counts.day AS number,counts.n,r.* FROM
      (SELECT day,count(*) AS n FROM days GROUP BY day) AS counts
@@ -99,7 +99,7 @@ extension Browsing on EntryRepository {
     final total =
         (await _db
                 .customSelect(
-                  'SELECT count(*) AS n FROM public_entries WHERE deleted_at IS NULL',
+                  'SELECT count(*) AS n FROM suggested_entries WHERE deleted_at IS NULL',
                 )
                 .getSingle())
             .read<int>('n');
@@ -109,7 +109,7 @@ extension Browsing on EntryRepository {
         .customSelect(
           '''
      SELECT e.*,EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
-     FROM public_entries e WHERE deleted_at IS NULL
+     FROM suggested_entries e WHERE deleted_at IS NULL
      ORDER BY occurred_at DESC,id DESC LIMIT 5 OFFSET ?
    ''',
           variables: [Variable(start)],

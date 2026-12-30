@@ -281,7 +281,7 @@ class _AttachmentsState extends State<AttachmentsPage> {
   Future<void> _purge(MediaItem m) async {
     if (await confirmAction(
           context,
-          '永久删除这份附件的应用内副本？此操作无法撤销，不影响系统相册和已有备份。',
+          '永久删除这份附件的应用内副本？此操作无法撤销，不影响系统相册、已摘入胶囊的副本和已有备份。',
           '永久删除',
         ) &&
         mounted) {

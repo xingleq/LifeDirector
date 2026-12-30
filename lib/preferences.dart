@@ -314,7 +314,7 @@ class SettingsPage extends StatelessWidget {
             const Center(child: LifeMark()),
             const SizedBox(height: 8),
             const Text(
-              'Life Director 手记  ·  1.1.0',
+              'Life Director 手记  ·  1.2.0',
               textAlign: TextAlign.center,
             ),
             const Text('本地记录，手动加密备份', textAlign: TextAlign.center),

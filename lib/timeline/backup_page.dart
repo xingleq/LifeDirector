@@ -62,7 +62,7 @@ class _BackupPageState extends State<BackupPage> {
       progress: (i, n) => _update('正在核对原件内容  $i / $n'),
     );
     if (report.damaged + report.missing == 0) {
-      return '检查通过。数据库与 ${report.total} 份原件均正常，包含已移除和回收站内的附件。';
+      return '检查通过。数据库与 ${report.total} 份原件均正常，包含时光胶囊、已移除和回收站内的附件。';
     }
     return '共检查 ${report.total} 份原件，缺失 ${report.missing} 份，内容异常或无法读取 ${report.damaged} 份。请保留已有备份，暂缓清理。';
   }, '资料检查未通过，请保留手机数据和之前的备份。');
@@ -182,7 +182,7 @@ class _BackupPageState extends State<BackupPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '待备份 · 记录 ${changes["entry.upsert"] ?? 0}  · 永久删除 ${changes["entry.purge"] ?? 0}  · 分类与标签 $labels',
+                  '待备份 · 记录 ${changes["entry.upsert"] ?? 0}  · 永久删除 ${changes["entry.purge"] ?? 0}  · 分类、标签、故事与胶囊 $labels',
                   style: theme.textTheme.bodySmall,
                 ),
                 if (status.draftsChanged) const Text('草稿有变化，请重新导出完整备份。'),

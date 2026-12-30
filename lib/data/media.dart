@@ -84,8 +84,10 @@ class PendingCapture {
     this.kind,
     this.entryId,
     this.append,
-    this.started,
-  );
+    this.started, [
+    this.capsuleId,
+  ]);
+  final String? capsuleId;
   final Directory folder;
   final Capture kind;
   final String entryId;
@@ -175,7 +177,16 @@ extension MediaStorage on EntryRepository {
           .getSingleOrNull() !=
       null;
 
-  Future<PendingCapture> beginCapture(Capture kind, {String? entryId}) async {
+  Future<PendingCapture> beginCapture(
+    Capture kind, {
+    String? entryId,
+    String? capsuleId,
+  }) async {
+    if (capsuleId != null &&
+        (entryId != null ||
+            ![Capture.gallery, Capture.voice, Capture.camera].contains(kind))) {
+      throw ArgumentError('胶囊仅支持照片和录音');
+    }
     if (await pendingCapture() != null) throw StateError('还有未保存的素材');
     final folder = await Directory(
       p.join(_pending.path, 'capture'),
@@ -186,9 +197,11 @@ extension MediaStorage on EntryRepository {
       entryId ?? const Uuid().v4(),
       entryId != null,
       Note.at(DateTime.now()),
+      capsuleId,
     );
     await _writeOnce(op.request, {
       'kind': kind.name,
+      'capsule': capsuleId,
       'entry': op.entryId,
       'append': op.append,
       'time': op.started.occurredAt,
@@ -208,6 +221,7 @@ extension MediaStorage on EntryRepository {
       data['entry'],
       data['append'],
       Note('', '', data['time'], data['offset']),
+      data['capsule'],
     );
   }
 
@@ -222,7 +236,9 @@ extension MediaStorage on EntryRepository {
     final firstId = sources.first['id'] as String;
     final existing = await _db
         .customSelect(
-          'SELECT entry_id FROM media_assets WHERE id=?',
+          op.capsuleId == null
+              ? 'SELECT entry_id FROM media_assets WHERE id=?'
+              : 'SELECT capsule_id AS entry_id FROM capsule_assets WHERE id=?',
           variables: [Variable(firstId)],
         )
         .getSingleOrNull();
@@ -261,6 +277,20 @@ extension MediaStorage on EntryRepository {
       final now = DateTime.now().millisecondsSinceEpoch;
       final key = Variable(op.entryId);
       await _db.transaction(() async {
+        if (op.capsuleId != null) {
+          for (final item in batch) {
+            await _insertLetterAsset(
+              op.capsuleId!,
+              item.id,
+              item.path,
+              audio ? 'audio' : 'photo',
+              item.size,
+              item.digest,
+              item.info.duration,
+            );
+          }
+          return;
+        }
         if (op.append) {
           final count = await _db.customUpdate(
             'UPDATE entries SET updated_at=? WHERE id=? AND deleted_at IS NULL',
@@ -326,7 +356,8 @@ extension MediaStorage on EntryRepository {
           );
         }
       });
-    } else if (existing.read<String>('entry_id') != op.entryId) {
+    } else if (existing.read<String>('entry_id') !=
+        (op.capsuleId ?? op.entryId)) {
       throw StateError('附件归属不一致');
     }
     await op.retire();
@@ -347,7 +378,7 @@ extension MediaStorage on EntryRepository {
   Future<void> _removeUnreferenced(String path) async {
     final row = await _db
         .customSelect(
-          'SELECT 1 FROM media_assets WHERE relative_path=?',
+          'SELECT 1 FROM library_files WHERE relative_path=?',
           variables: [Variable(path)],
         )
         .getSingleOrNull();

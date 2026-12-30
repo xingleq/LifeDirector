@@ -17,7 +17,7 @@ android {
     defaultConfig {
         // Keep the V0.5 trial installed during encrypted migration.
         applicationId = "app.lifedirector.journal"
-        manifestPlaceholders["appLabel"] = "Life Director 手记"
+        manifestPlaceholders["appLabel"] = "Life Director"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

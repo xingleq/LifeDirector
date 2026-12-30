@@ -57,7 +57,7 @@ extension Insights on EntryRepository {
   Future<int> anniversaryCount(DateTime today) async =>
       (await _db
               .customSelect(
-                'SELECT count(*) AS n FROM public_entries e WHERE $_anniversaryWhere',
+                'SELECT count(*) AS n FROM suggested_entries e WHERE $_anniversaryWhere',
                 variables: _anniversaryArgs(today),
               )
               .getSingle())
@@ -72,7 +72,7 @@ extension Insights on EntryRepository {
         .customSelect(
           '''
    SELECT e.*, EXISTS(SELECT 1 FROM text_drafts d WHERE d.entry_id=e.id) AS has_draft
-   FROM public_entries e WHERE $_anniversaryWhere
+   FROM suggested_entries e WHERE $_anniversaryWhere
    ${after == null ? '' : 'AND (occurred_at,id)<(?,?)'}
    ORDER BY occurred_at DESC,id DESC LIMIT ?
   ''',

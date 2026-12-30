@@ -76,7 +76,35 @@ void main() {
     await repo.close();
     await dir.delete(recursive: true);
   });
-  test('V2 加密快照保留私密标记、心情和独立录音信息', () async {
+  test('V3 加密备份恢复胶囊独立原件、未拆状态和故事关系', () async {
+    final entry = await repo.save(Note.at(DateTime(2024), title: '三月'));
+    final story = await repo.saveStory(StoryKind.chapter, '旅途');
+    await repo.addEntries(story, [entry]);
+    final id = await repo.writeLetter('我', '新年好', DateTime(2026));
+    final op = await repo.beginCapture(Capture.voice, capsuleId: id);
+    await op.recording.writeAsBytes([7, 9, 12]);
+    await op.select([op.recording]);
+    await repo.commitCapture(
+      op,
+      inspect: (_, _) async => (duration: 1000, taken: null),
+    );
+    await repo.sealLetter(id, DateTime(2024));
+    final info = await repo.exportBackup(password);
+    expect(info!.files, 1);
+    await repo.openLetter(id, DateTime(2026));
+    await repo.deleteStory(story);
+    expect((await repo.backupStatus()).changes['capsule.upsert'], 1);
+    expect(await repo.restoreBackup(password, (_) async => true), true);
+    expect((await repo.storyDetail(story)).entries.single.id, entry);
+    await expectLater(repo.letterContent(id), throwsStateError);
+    await repo.openLetter(id, DateTime(2026));
+    expect(
+      await (await repo.letterContent(id)).media.single.file.readAsBytes(),
+      [7, 9, 12],
+    );
+    expect((await repo.checkLibrary()).damaged, 0);
+  });
+  test('V3 加密快照保留私密标记、心情和独立录音信息', () async {
     final id = await repo.save(Note.at(DateTime(2025), title: '旧时的雨'));
     final capture = await repo.beginCapture(Capture.voice, entryId: id);
     await capture.recording.writeAsBytes([12, 45, 67]);
@@ -100,7 +128,7 @@ void main() {
       traits: const Traits([Mood.calm], ['慢下来']),
     );
     final info = await repo.exportBackup(password);
-    expect(info!.manifest['schema'], 2);
+    expect(info!.manifest['schema'], 3);
     await repo.mark(id, private: false);
     expect((await repo.backupStatus()).changes['entry.upsert'], 1);
     expect(await repo.restoreBackup(password, (_) async => true), true);

@@ -118,6 +118,14 @@ class _StoragePageState extends State<StoragePage> {
                                       child: const SizedBox.expand(),
                                     ),
                                   ),
+                              if (s.capsuleBytes > 0)
+                                Expanded(
+                                  flex: s.capsuleBytes,
+                                  child: ColoredBox(
+                                    color: c.tertiary,
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
                               if (s.reclaimable > 0 || s.originals == 0)
                                 Expanded(
                                   flex: s.reclaimable + 1,
@@ -137,6 +145,13 @@ class _StoragePageState extends State<StoragePage> {
                         children: [
                           for (final k in [
                             ...kinds,
+                            if (s.capsuleBytes > 0)
+                              (
+                                'capsules',
+                                '胶囊',
+                                Icons.mail_outline,
+                                c.tertiary,
+                              ),
                             (
                               'bin',
                               '可清理',
@@ -205,10 +220,18 @@ class _StoragePageState extends State<StoragePage> {
                   s.trashedEntries > 0 ? () => open(trash) : null,
                 ),
                 Text(
-                  '可清理大小按原件字节数计算。清理前建议先备份。未确认前不会永久删除文件。',
+                  '可清理大小按原件字节数计算。清理前建议先备份。清理手记不影响已摘入胶囊的独立副本。',
                   style: type.bodySmall,
                 ),
                 const Divider(height: 28),
+                if (s.capsuleBytes > 0)
+                  row(
+                    '时光胶囊',
+                    Icons.mail_outline,
+                    s.capsuleBytes,
+                    '含草稿和胶囊回收站',
+                    null,
+                  ),
                 Text('其他数据', style: type.titleMedium),
                 row(
                   '当前数据库',

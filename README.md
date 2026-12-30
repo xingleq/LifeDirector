@@ -7,14 +7,26 @@
 <p align="center"><strong>用一条手记，收好那天的照片、文字、视频和声音。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.0.0/LifeDirector-1.0.0-8.apk"><strong>下载 Android 版 1.0.0</strong></a>
-  · <a href="https://github.com/xingleq/LifeDirector/releases/tag/v1.0.0">发布说明</a>
+  <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.2.0/LifeDirector-1.2.0-11.apk"><strong>下载 Android 版 1.2.0</strong></a>
+  · <a href="https://github.com/xingleq/LifeDirector/releases/tag/v1.2.0">发布说明</a>
+  · <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.2.0/LifeDirector-1.2.0-11.apk.sha256">SHA-256 校验文件</a>
   · <a href="docs/guide.md">使用手册</a>
 </p>
 
 <p align="center">Android 7.0 及以上　·　无需账号　·　离线可用</p>
 
-主分支已包含 [1.1 拾光的功能与升级说明](docs/v1.1-preview.md)。目前公开下载的版本仍为 1.0.0。
+## 1.2 · 时光来信
+
+「带爸妈去看一次海」可以先是一条愿望，出发后写成一章。把车窗边的照片和爸爸的声音存进同一条手记，在详情里点「关联」，就能从旅途、家人和愿望三个地方找回这一天。
+
+打开「回忆 → 故事」，可以翻阅**人生章节**、回看和**重要的人**一起经历的第一次，或给**人生愿望清单**添一条进展。想把那段声音留到明年再听，点「记录 → 写给未来」，将它摘入**时光胶囊**。到了约定的日子，亲手拆开，再用一条手记回信。
+
+<p align="center">
+  <img src="docs/screenshots/stories.png" width="35%" alt="回忆里的故事入口">
+  <img src="docs/screenshots/letter.png" width="35%" alt="给未来的自己写信">
+</p>
+
+桌面名称已缩短为 **Life Director**。旧版用户请先[导出加密备份](docs/guide.md#整库备份与换机)，再直接覆盖安装，**不要卸载旧版或清除数据**。升级后保留旧备份，旧版无法读取 1.2 的新资料库。
 
 ## 给一张照片，留一段声音
 
@@ -29,7 +41,8 @@
 ## 按日子找，或随手翻翻
 
 - **月历与照片墙**　展开月历，用当天的封面找记录。点「照片墙」看整月照片，点开可放大、左右翻页。
-- **回忆放映厅**　点底部「回忆」，滑动浏览或点「随机回忆」。从放映厅可以回到原手记继续补充。
+- **回忆放映厅**　点底部「回忆」，滑动浏览或点「随机回忆」。还可以回听声音记忆、翻看珍藏和人生第一次。
+- **旧照片与心情**　「记录 → 整理过去的回忆」按拍摄日分组，导入前可以调整。手记可标记心情和生活状态，也可设为私密，退出普通回忆与统计。
 - **搜索与整理**　输入标题、正文、分类或标签中的关键词，也能组合多个标签筛选。
 
 | 在月历上找一天 | 一整月的照片墙 | 星夜紫 · 回忆放映厅 |
@@ -60,6 +73,6 @@
 
 ## 项目资料
 
-[开发与构建](docs/development.md) · [数据库结构](docs/schema-v1.sql) · [设计方案](docs/implementation-plan.md) · [签名备份](docs/release-signing.md) · [验收结果](docs/v1-readiness.md) · [更多原始截图](docs/screenshots)
+[开发与构建](docs/development.md) · [1.2 设计与数据库](docs/v1.2-plan.md) · [设计方案](docs/implementation-plan.md) · [签名备份](docs/release-signing.md) · [更多原始截图](docs/screenshots)
 
-截图来自 Android 15 模拟器运行的 V1.0.0 正式版。手记、标签及统计数据为演示内容，环境声为合成样本。[示例照片来源](docs/screenshots/README.md)。
+截图来自 Android 15 模拟器，故事和写信界面来自 1.2，其余为 1.0 的功能演示。手记、标签及统计数据为演示内容，环境声为合成样本。[示例照片来源](docs/screenshots/README.md)。

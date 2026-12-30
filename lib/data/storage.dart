@@ -32,9 +32,10 @@ class StorageReport {
     this.databaseBytes,
     this.freeBytes,
     this.previousBytes,
+    this.capsuleBytes,
   );
   final Map<StorageGroup, Map<String, MediaTotals>> groups;
-  final int trashedEntries, databaseBytes;
+  final int trashedEntries, databaseBytes, capsuleBytes;
   final int? freeBytes, previousBytes;
   int bytes(StorageGroup g) =>
       groups[g]!.values.fold(0, (sum, m) => sum + m.bytes);
@@ -42,7 +43,7 @@ class StorageReport {
       groups[g]!.values.fold(0, (sum, m) => sum + m.count);
   int get reclaimable =>
       bytes(StorageGroup.removed) + bytes(StorageGroup.trash);
-  int get originals => bytes(StorageGroup.active) + reclaimable;
+  int get originals => bytes(StorageGroup.active) + reclaimable + capsuleBytes;
 }
 
 class StoredItem {
@@ -112,6 +113,12 @@ extension LibrarySpace on EntryRepository {
       database,
       free,
       previous,
+      (await _db
+              .customSelect(
+                'SELECT coalesce(sum(byte_size),0) AS n FROM capsule_assets',
+              )
+              .getSingle())
+          .read<int>('n'),
     );
   }
 

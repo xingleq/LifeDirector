@@ -130,14 +130,15 @@ Future<LocalLibrary?> _inspectLibrary(File file) async {
       try {
         db.execute('PRAGMA trusted_schema=OFF');
         Object? value(String q) => db.select(q).single.values.first;
-        if (!const {1, _version}.contains(value('PRAGMA user_version')) ||
+        final version = value('PRAGMA user_version');
+        if (!const {1, 2, _version}.contains(version) ||
             value('PRAGMA integrity_check') != 'ok' ||
             db.select('PRAGMA foreign_key_check').isNotEmpty ||
             value('SELECT library_id FROM library_info') == null) {
           return null;
         }
         for (final row in db.select(
-          'SELECT relative_path,byte_size FROM media_assets',
+          'SELECT relative_path,byte_size FROM ${version == 3 ? "library_files" : "media_assets"}',
         )) {
           final relative = row['relative_path'] as String;
           if (!RegExp(

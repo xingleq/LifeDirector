@@ -59,7 +59,7 @@ void main() {
     expect(old!.favorite || old.firstTime || old.private, false);
     expect((await repo.draft('old'))!.title, '我的草稿');
     final db = sqlite3.open(file.path);
-    expect(db.userVersion, 2);
+    expect(db.userVersion, 3);
     expect(
       db.select('SELECT library_id FROM library_info').single.values.single,
       lib,
@@ -78,56 +78,65 @@ void main() {
     );
     after.close();
   });
-  test('V1 备份按原结构和清单校验，确认后升级，拒绝篡改的版本号', () async {
-    var tamper = true;
-    messenger.setMockMethodCallHandler(picker, (_) async => 'test');
-    messenger.setMockMethodCallHandler(storage, (c) async {
-      final dir = c.arguments['folder'];
-      final f = File('$dir/life.db');
-      legacy(f);
-      final size = await f.length();
-      await File('$dir/manifest.json').writeAsString(
-        jsonEncode({
-          'format': 1,
-          'schema': tamper ? 2 : 1,
-          'library': lib,
-          'snapshot': lib,
-          'created': 1,
-          'revision': 1,
-          'records': 1,
-          'start': 0,
-          'end': 0,
-          'bytes': size,
-          'files': [
-            {
-              'path': 'life.db',
-              'size': size,
-              'sha256': sha256.convert(await f.readAsBytes()).toString(),
-            },
-          ],
-        }),
+  for (final version in [1, 2]) {
+    test('V$version 备份按原结构和清单校验，确认后升级，拒绝篡改的版本号', () async {
+      var tamper = true;
+      messenger.setMockMethodCallHandler(picker, (_) async => 'test');
+      messenger.setMockMethodCallHandler(storage, (c) async {
+        final dir = c.arguments['folder'];
+        final f = File('$dir/life.db');
+        legacy(f);
+        if (version == 2) {
+          final db = sqlite3.open(f.path);
+          db.execute(
+            File('lib/data/schema_v2.dart').readAsStringSync().split("'''")[1],
+          );
+          db.close();
+        }
+        final size = await f.length();
+        await File('$dir/manifest.json').writeAsString(
+          jsonEncode({
+            'format': 1,
+            'schema': tamper ? 3 : version,
+            'library': lib,
+            'snapshot': lib,
+            'created': 1,
+            'revision': 1,
+            'records': 1,
+            'start': 0,
+            'end': 0,
+            'bytes': size,
+            'files': [
+              {
+                'path': 'life.db',
+                'size': size,
+                'sha256': sha256.convert(await f.readAsBytes()).toString(),
+              },
+            ],
+          }),
+        );
+        return null;
+      });
+      await expectLater(
+        repo.restoreBackup('test', (_) async => true),
+        throwsFormatException,
       );
-      return null;
+      tamper = false;
+      expect(
+        await repo.restoreBackup(
+          'test',
+          (info) async => info.manifest['schema'] == version,
+        ),
+        true,
+      );
+      await repo.mark('old', favorite: true);
+      expect(
+        (await repo.list(collection: Collection.favorites)).single.note.title,
+        '旧手记',
+      );
+      expect((await repo.draft('old'))!.title, '我的草稿');
     });
-    await expectLater(
-      repo.restoreBackup('test', (_) async => true),
-      throwsFormatException,
-    );
-    tamper = false;
-    expect(
-      await repo.restoreBackup(
-        'test',
-        (info) async => info.manifest['schema'] == 1,
-      ),
-      true,
-    );
-    await repo.mark('old', favorite: true);
-    expect(
-      (await repo.list(collection: Collection.favorites)).single.note.title,
-      '旧手记',
-    );
-    expect((await repo.draft('old'))!.title, '我的草稿');
-  });
+  }
   test('心情、声音及私密标记跨重启保存，私密记录不出现在公共入口', () async {
     final id = await repo.save(
       Note.at(day, title: '不公开'),

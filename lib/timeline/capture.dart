@@ -13,6 +13,7 @@ enum Source {
   video('录像', Icons.videocam_outlined, Capture.video),
   videoGallery('导入视频', Icons.video_library_outlined, Capture.videoGallery),
   text('文字', Icons.edit_note_rounded, null),
+  letter('写给未来', Icons.mail_outline, null),
   album('整理过去的回忆', Icons.auto_awesome_motion_outlined, Capture.album);
 
   const Source(this.label, this.icon, this.kind);
@@ -47,7 +48,7 @@ Future<Source?> selectSource(
                 alignment: WrapAlignment.center,
                 children: [
                   for (final source in Source.values.where(
-                    (s) => s != Source.album,
+                    (s) => s != Source.album && s != Source.letter,
                   ))
                     if (!append || source != Source.text)
                       SizedBox(
@@ -89,6 +90,13 @@ Future<Source?> selectSource(
                   title: Text(Source.album.label),
                   subtitle: const Text('按拍摄日期整理照片，导入前可预览'),
                   onTap: () => Navigator.pop(sheet, Source.album),
+                ),
+              if (!append)
+                ListTile(
+                  leading: Icon(Source.letter.icon),
+                  title: Text(Source.letter.label),
+                  subtitle: const Text('把今天的照片和声音，留给以后的自己'),
+                  onTap: () => Navigator.pop(sheet, Source.letter),
                 ),
               const SizedBox(height: 12),
               Text(

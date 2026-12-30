@@ -13,6 +13,7 @@ import 'calendar.dart';
 import 'memories.dart';
 import 'moods.dart';
 import 'sounds.dart';
+import 'stories.dart';
 import 'statistics_page.dart';
 import 'storage_page.dart';
 import 'inspiration.dart';
@@ -62,6 +63,8 @@ enum _Action {
   purge,
   organize,
   attachments,
+  link,
+  letter,
 }
 
 class _TimelinePageState extends State<TimelinePage> {
@@ -87,6 +90,19 @@ class _TimelinePageState extends State<TimelinePage> {
   DateTime? _selected;
   late DateTime _today;
   bool _cinema = false;
+  bool _stories = false, _due = false;
+  Future<void> _letters({bool write = false, Entry? source}) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => write
+            ? WriteLetter(widget.repository, source: source)
+            : LettersPage(widget.repository),
+      ),
+    );
+    if (mounted) await _reload();
+  }
+
   int _position = 0;
   FilmWindow? _window;
   Map<int, DayPreview> _days = {};
@@ -225,6 +241,7 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _started = false;
 
   void _home() {
+    _stories = false;
     _month = false;
     _selected = null;
     _cinema = false;
@@ -313,6 +330,9 @@ class _TimelinePageState extends State<TimelinePage> {
               limit: limit + 1,
             );
       if (!mounted || request != _request) return;
+      final due = _front && !append
+          ? await widget.repository.dueLetter(_today)
+          : _due;
       final anniversaries = _front && !append
           ? await widget.repository.anniversaryCount(_today)
           : _anniversaries;
@@ -327,6 +347,7 @@ class _TimelinePageState extends State<TimelinePage> {
       setState(() {
         _days = days;
         _anniversaries = anniversaries;
+        _due = due;
         _draft = draft;
         if (!append) _entries.clear();
         _entries.addAll(rows.take(limit));
@@ -419,6 +440,7 @@ class _TimelinePageState extends State<TimelinePage> {
       draft: _draft,
     );
     if (!mounted || source == null) return;
+    if (source == Source.letter) return _letters(write: true);
     if (source == Source.text) return _edit();
     await _capture(kind: source.kind, entry: entry);
   }
@@ -526,6 +548,11 @@ class _TimelinePageState extends State<TimelinePage> {
       );
       _pending = false;
       if (!mounted) return;
+      if (op.capsuleId != null) {
+        _message('素材已放回时光胶囊草稿');
+        await _reload();
+        return;
+      }
       if (!op.append) {
         _home();
         _filter = const LabelFilter();
@@ -604,6 +631,17 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Future<void> _apply(Entry entry, _Action action) async {
+    if (action == _Action.link) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LinkStories(widget.repository, entry),
+        ),
+      );
+      if (mounted) await _reload();
+      return;
+    }
+    if (action == _Action.letter) return _letters(write: true, source: entry);
     if (action == _Action.favorite ||
         action == _Action.firstTime ||
         action == _Action.privacy ||
@@ -617,7 +655,7 @@ class _TimelinePageState extends State<TimelinePage> {
             context,
             entry.private
                 ? '恢复到普通时间线、回忆与统计？'
-                : '仅从「更多 → 私密记录」验证后查看。所有附件一起隐藏，仍包含在完整备份中。本机文件未额外加密。',
+                : '仅从「更多 → 私密记录」验证后查看。所有附件一起隐藏，仍包含在完整备份中。本机文件未额外加密。故事名称和已摘入胶囊的副本仍会保留。',
             '确认',
           )) {
             return;
@@ -672,7 +710,11 @@ class _TimelinePageState extends State<TimelinePage> {
     final purge = action == _Action.purge;
     final trash = action == _Action.trash;
     if (purge &&
-        !await confirmAction(context, '永久删除这条记录、素材和草稿？此操作无法撤销。', '永久删除')) {
+        !await confirmAction(
+          context,
+          '永久删除这条记录、素材和草稿？胶囊中独立保存的副本不受影响。此操作无法撤销。',
+          '永久删除',
+        )) {
       return;
     }
     if (!mounted) return;
@@ -769,6 +811,11 @@ class _TimelinePageState extends State<TimelinePage> {
                       tooltip: '手记标记',
                       onSelected: (a) => Navigator.pop(sheet, a),
                       itemBuilder: (_) => [
+                        if (!entry.private)
+                          const PopupMenuItem(
+                            value: _Action.letter,
+                            child: Text('摘入时光胶囊'),
+                          ),
                         PopupMenuItem(
                           value: _Action.firstTime,
                           child: Text(entry.firstTime ? '取消人生第一次' : '标记为人生第一次'),
@@ -842,6 +889,12 @@ class _TimelinePageState extends State<TimelinePage> {
                       icon: const Icon(Icons.sell_outlined, size: 18),
                       label: const Text('分类与标签'),
                     ),
+                    if (!entry.private)
+                      TextButton.icon(
+                        onPressed: () => Navigator.pop(sheet, _Action.link),
+                        icon: const Icon(Icons.link, size: 18),
+                        label: const Text('关联'),
+                      ),
                     if (entry.media.isNotEmpty || entry.hasRemoved)
                       TextButton.icon(
                         onPressed: () =>
@@ -940,7 +993,19 @@ class _TimelinePageState extends State<TimelinePage> {
               : widget.collection != null
               ? Text(widget.collection!.title)
               : _cinema
-              ? const Text('回忆')
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('放映厅')),
+                      ButtonSegment(value: true, label: Text('故事')),
+                    ],
+                    selected: {_stories},
+                    onSelectionChanged: (v) =>
+                        setState(() => _stories = v.single),
+                  ),
+                )
               : Row(
                   children: [
                     const LifeMark(),
@@ -1134,7 +1199,15 @@ class _TimelinePageState extends State<TimelinePage> {
                 ),
               ),
         body: _cinema
-            ? _failed
+            ? _stories
+                  ? StoriesHome(widget.repository, () {
+                      if (!mounted) return;
+                      // People may now be marked for manual viewing only.
+                      _window = null;
+                      _days = {};
+                      _reload();
+                    })
+                  : _failed
                   ? Center(
                       child: TextButton(
                         onPressed: () => _browse(_position),
@@ -1223,6 +1296,29 @@ class _TimelinePageState extends State<TimelinePage> {
                             tooltip: '稍后提醒',
                             onPressed: () => setState(() => _snooze = true),
                             icon: const Icon(Icons.close_rounded),
+                          ),
+                        ),
+                      ),
+                    if (_front && _due)
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.mail_outline,
+                            color: colors.primary,
+                          ),
+                          title: const Text('有一封信，今天可以拆了'),
+                          onTap: () => _letters(),
+                          trailing: IconButton(
+                            tooltip: '今天收起',
+                            icon: const Icon(Icons.close),
+                            onPressed: () async {
+                              try {
+                                await widget.repository.dismissLetter(_today);
+                                if (mounted) setState(() => _due = false);
+                              } catch (_) {
+                                if (mounted) _message('未能保存提醒偏好');
+                              }
+                            },
                           ),
                         ),
                       ),

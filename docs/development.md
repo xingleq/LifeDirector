@@ -1,4 +1,4 @@
-# Life Director 1.0 开发指南
+# Life Director 1.2 开发指南
 
 ## 本地开发
 
@@ -42,6 +42,6 @@ Android 命令行工具 24.0 的 `sdkmanager --licenses` 提示该参数已停�
 
 ## 文件与数据库
 
-初始数据库保存在 Android 的 `noBackupFilesDir/libraries/main/life.db`。恢复后由 `noBackupFilesDir/active` 记录当前和上一个目录名。Drift 在后台隔离区执行 SQLite 查询。建库时直接执行 [schema-v1.sql](schema-v1.sql)，保留外键、视图和变更触发器。数据库和备份格式版本均为 1。
+初始数据库保存在 Android 的 `noBackupFilesDir/libraries/main/life.db`。恢复后由 `noBackupFilesDir/active` 记录当前和上一个目录名。Drift 在后台隔离区执行 SQLite 查询。新建库先执行 [schema-v1.sql](schema-v1.sql)，再依次应用 [V2](../lib/data/schema_v2.dart) 和 [V3](../lib/data/schema_v3.dart) 迁移。数据库版本为 3，备份容器格式仍为 1。恢复时先按原始版本核验快照，再迁移确认过的副本。
 
 原件副本在同级 `media/`，采用 UUID 文件名。采集前在 `pending/capture/` 保存目标记录和操作类型，选定素材后记录固定附件 ID。按流复制、检查大小、计算 SHA-256、验证媒体后再整批提交。重启时尝试恢复选择结果并识别已提交批次。失败可重试或放弃。Android 若未返回选择结果、临时源文件已失效或录音尚未完成封装，可能需要重新采集。

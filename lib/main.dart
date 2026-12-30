@@ -105,8 +105,19 @@ class _OpenJournal extends StatefulWidget {
 
 class _OpenJournalState extends State<_OpenJournal> {
   bool _brand = true;
-  Future<EntryRepository> _open() async =>
-      EntryRepository(await JournalDatabase.open());
+  Future<EntryRepository> _open() async {
+    final prefs = PreferencesScope.of(context)!;
+    final image = precacheImage(
+      AssetImage('assets/brand/${prefs.welcomed ? "launch" : "welcome"}.png'),
+      context,
+      onError: (_, _) {},
+    );
+    final repo = EntryRepository(await JournalDatabase.open());
+    // Do not start the short fade while the launch image is still decoding.
+    await image.timeout(const Duration(seconds: 2), onTimeout: () {});
+    return repo;
+  }
+
   late Future<EntryRepository> _database = _open();
 
   @override
@@ -140,17 +151,15 @@ class _OpenJournalState extends State<_OpenJournal> {
           fit: StackFit.expand,
           children: [
             timeline,
-            IgnorePointer(
-              child: ExcludeSemantics(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 1, end: 0),
-                  duration: const Duration(milliseconds: 850),
-                  curve: const Interval(.28, 1, curve: Curves.easeOut),
-                  builder: (_, v, child) => v == 0
-                      ? const SizedBox.shrink()
-                      : Opacity(opacity: v, child: child),
-                  child: const Opening(),
-                ),
+            ExcludeSemantics(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 1, end: 0),
+                duration: const Duration(milliseconds: 1100),
+                curve: const Interval(.57, 1, curve: Curves.easeOut),
+                builder: (_, v, child) => v == 0
+                    ? const SizedBox.shrink()
+                    : Opacity(opacity: v, child: child),
+                child: const Opening(),
               ),
             ),
           ],

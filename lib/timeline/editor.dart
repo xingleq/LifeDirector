@@ -37,7 +37,14 @@ Future<bool> confirmAction(
     false;
 
 class NoteEditor extends StatefulWidget {
-  const NoteEditor(this.repository, {super.key, this.entry, this.draft});
+  const NoteEditor(
+    this.repository, {
+    super.key,
+    this.entry,
+    this.draft,
+    this.associate,
+  });
+  final Future<void> Function(String)? associate;
   final EntryRepository repository;
   final Entry? entry;
   final Note? draft;
@@ -128,6 +135,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
           _note,
           id: widget.entry?.id,
           traits: traits,
+          associate: widget.associate,
         );
       } else {
         await widget.repository.writeDraft(

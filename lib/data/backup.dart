@@ -65,8 +65,9 @@ Future<BackupInfo> _snapshotInfo(
     final version = scalar('PRAGMA user_version');
     // Authenticate the old snapshot as-is. Only the confirmed local copy
     // goes through JournalDatabase.open and is migrated before switching.
-    if (version == 2) {
+    if (version == 3 || restoring && version == 2) {
       expected.execute(_upgradeV2);
+      if (version == 3) expected.execute(_upgradeV3);
     } else if (!restoring || version != 1) {
       throw const FormatException('不支持的数据库版本');
     }
@@ -87,11 +88,13 @@ Future<BackupInfo> _snapshotInfo(
       },
     ];
     var bytes = length;
+    final paths = <String>{};
     for (final row in db.select(
-      'SELECT id,relative_path,byte_size,sha256 FROM media_assets ORDER BY relative_path',
+      'SELECT id,relative_path,byte_size,sha256 FROM ${version == 3 ? "library_files" : "media_assets"} ORDER BY relative_path',
     )) {
       final path = row['relative_path'] as String;
-      if (!path.startsWith('media/${row['id']}.') ||
+      if (!paths.add(path) ||
+          !path.startsWith('media/${row['id']}.') ||
           !RegExp(r'^media/[a-f0-9-]{36}\.[a-z0-9]{1,8}$').hasMatch(path)) {
         throw const FormatException('素材路径非法');
       }
@@ -178,7 +181,7 @@ extension LibraryBackups on EntryRepository {
         .get();
     final bytes = await _db
         .customSelect(
-          'SELECT coalesce(sum(byte_size),0) AS bytes FROM media_assets',
+          'SELECT coalesce(sum(byte_size),0) AS bytes FROM library_files',
         )
         .getSingle();
     final drafts = await _db.customSelect(_draftQuery).get();
@@ -215,7 +218,7 @@ extension LibraryBackups on EntryRepository {
     }
     final files = await _db
         .customSelect(
-          'SELECT relative_path,byte_size,sha256 FROM media_assets ORDER BY id',
+          'SELECT relative_path,byte_size,sha256 FROM library_files ORDER BY id',
         )
         .get();
     var missing = 0, damaged = 0, done = 0;

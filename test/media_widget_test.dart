@@ -19,6 +19,8 @@ class _PreviewRepository extends EntryRepository {
     String query = '',
     LabelFilter filter = const LabelFilter(),
     DateTime? day,
+    DateTime? from,
+    DateTime? through,
     Entry? after,
     int limit = 40,
   }) async {

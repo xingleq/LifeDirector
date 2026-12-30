@@ -18,6 +18,9 @@ part 'browse.dart';
 part 'statistics.dart';
 part 'storage.dart';
 part 'schema_v2.dart';
+part 'schema_v3.dart';
+part 'stories.dart';
+part 'capsules.dart';
 part 'moments.dart';
 part 'album.dart';
 
@@ -27,6 +30,8 @@ class JournalDatabase extends GeneratedDatabase {
 
   final Directory? directory;
   final String _schema;
+  // Session history belongs to the open library, never to a restored one.
+  final _recentStories = <String>[];
 
   static Future<JournalDatabase> open({File? file}) async {
     final startup = file == null;
@@ -65,12 +70,21 @@ class JournalDatabase extends GeneratedDatabase {
     onCreate: (_) async {
       await customStatement(_schema);
       await customStatement(_upgradeV2);
+      await customStatement(_upgradeV3);
     },
     onUpgrade: (_, from, to) async {
-      if (from != 1 || to != 2) {
+      if ((from != 1 && from != 2) || to != 3) {
         throw StateError('Unsupported schema $from → $to');
       }
-      await customStatement(_upgradeV2);
+      // Both steps are atomic even when a V1 library skips V2.
+      await customStatement(
+        from == 1
+            ? _upgradeV2.replaceFirst(
+                'COMMIT;',
+                _upgradeV3.replaceFirst('BEGIN IMMEDIATE;', ''),
+              )
+            : _upgradeV3,
+      );
     },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -243,6 +257,8 @@ class EntryRepository {
     String query = '',
     LabelFilter filter = const LabelFilter(),
     DateTime? day,
+    DateTime? from,
+    DateTime? through,
     Entry? after,
     int limit = 40,
   }) async {
@@ -257,6 +273,8 @@ class EntryRepository {
       ${collection == Collection.favorites ? 'AND e.favorite=1' : ''}
       ${collection == Collection.firsts ? 'AND e.first_time=1' : ''}
       ${day == null ? '' : 'AND $_wall >= ? AND $_wall < ?'}
+      ${from == null ? '' : 'AND $_wall>=?'}
+      ${through == null ? '' : 'AND $_wall<?'}
       ${filter.category == null ? '' : 'AND category_id=?'}
       ${filter.tags.isEmpty ? '' : 'AND (SELECT count(*) FROM entry_tags et WHERE et.entry_id=e.id AND et.tag_id IN (${List.filled(filter.tags.length, "?").join(",")}))=?'}
       ${term.isEmpty ? '' : 'AND (instr(lower(title), lower(?)) OR instr(lower(body), lower(?)) OR EXISTS(SELECT 1 FROM categories WHERE id=e.category_id AND instr(lower(name),lower(?))) OR EXISTS(SELECT 1 FROM entry_tags et JOIN tags t ON t.id=et.tag_id WHERE et.entry_id=e.id AND instr(lower(t.name),lower(?))))'}
@@ -268,6 +286,8 @@ class EntryRepository {
               Variable(_midnight(day)),
               Variable(_midnight(day) + _dayMs),
             ],
+            if (from != null) Variable(_midnight(from)),
+            if (through != null) Variable(_midnight(through) + _dayMs),
             if (filter.category != null) Variable(filter.category!.id),
             if (filter.tags.isNotEmpty) ...[
               for (final t in filter.tags) Variable(t.id),
@@ -319,7 +339,12 @@ class EntryRepository {
     );
   }
 
-  Future<String> save(Note note, {String? id, Traits? traits}) async {
+  Future<String> save(
+    Note note, {
+    String? id,
+    Traits? traits,
+    Future<void> Function(String)? associate,
+  }) async {
     if (note.isEmpty && (id == null || !await _hasMedia(id))) {
       throw ArgumentError('请输入标题或正文');
     }
@@ -352,6 +377,7 @@ class EntryRepository {
         if (count != 1) throw StateError('记录已移除');
       }
       if (traits != null) await _replaceTraits(key, traits);
+      await associate?.call(key);
       await writeDraft(id, null);
     });
     return key;
