@@ -124,6 +124,46 @@ void main() {
     await tap(tester, find.text('全部日期'));
     expect(find.text('游戏通关'), findsOneWidget);
   });
+  testWidgets('放映厅缩略图按窗口定位，跳过私密手记', (tester) async {
+    for (var day = 11; day <= 18; day++) {
+      final id = await repo.save(
+        Note.at(DateTime(2026, 10, day), title: '第 $day 天'),
+      );
+      if (day == 16) await repo.mark(id, private: true);
+    }
+    await launch(tester);
+    await tap(tester, find.text('回忆'));
+    expect(find.text('10/16'), findsNothing);
+    expect(find.text('10/11'), findsNothing);
+    await tap(tester, find.text('10/13'));
+    expect(find.text('第 13 天'), findsOneWidget);
+    await tap(tester, find.text('10/11'));
+    expect(find.text('第 11 天'), findsOneWidget);
+    await tap(tester, find.byTooltip('下一段回忆'));
+    expect(find.text('第 18 天'), findsOneWidget);
+  });
+
+  testWidgets('小屏大字号下手记和回忆仍可切换', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await repo.save(Note.at(now, title: '长标题用来检查窄屏时手记的换行', body: '一段普通的正文'));
+    await repo.save(Note.at(DateTime(2026, 10, 17), title: '海边'));
+    await tester.pumpWidget(
+      LifeDirectorApp(repository: repo, clock: () => now),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('回忆'));
+    await tap(tester, find.text('10/17'));
+    expect(find.text('海边'), findsOneWidget);
+    await tap(tester, find.text('故事'));
+    expect(find.text('时光胶囊'), findsOneWidget);
+    await tap(tester, find.text('手记'));
+    await tap(tester, find.text('记录'));
+    expect(find.text('导入视频'), findsOneWidget);
+  });
+
   testWidgets('回忆切换、随机回忆、打开详情与返回手记', (tester) async {
     await repo.save(Note.at(now, title: '今天的事'));
     await repo.save(Note.at(DateTime(2026, 10, 17), title: '昨天的事'));

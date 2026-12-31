@@ -92,7 +92,7 @@ class _StatisticsState extends State<StatisticsPage> {
                       annual
                           ? '${focus.year} 年'
                           : '${focus.year} 年 ${focus.month} 月',
-                      style: TextStyle(
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontSize: 18,
                         color: colors.onSurface,
                         fontWeight: FontWeight.bold,
@@ -145,11 +145,14 @@ class _StatisticsState extends State<StatisticsPage> {
                                     children: [
                                       Text(
                                         '${field.$1}',
-                                        style: TextStyle(
-                                          fontSize: 27,
-                                          fontWeight: FontWeight.w700,
-                                          color: colors.primary,
-                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineSmall
+                                            ?.copyWith(
+                                              fontSize: 27,
+                                              fontWeight: FontWeight.w700,
+                                              color: colors.primary,
+                                            ),
                                       ),
                                       Text(
                                         field.$2,

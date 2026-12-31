@@ -90,9 +90,10 @@ class Memories extends StatelessWidget {
     final e = window.frames[page - window.start];
     final n = e.note;
     final d = n.wallTime;
-    final accent = Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xffd8c2ff)
-        : const Color(0xffffcb9e);
+    final theme = Theme.of(context);
+    final accent = theme.brightness == Brightness.dark
+        ? const Color(0xffe3d3ff)
+        : const Color(0xffffdfbd);
     void move(int step) => onSelect((page + step) % window.total);
     void open() => onOpen(e);
     return GestureDetector(
@@ -101,171 +102,276 @@ class Memories extends StatelessWidget {
         final speed = details.primaryVelocity ?? 0;
         if (speed.abs() > 60 && window.total > 1) move(speed < 0 ? 1 : -1);
       },
-      child: Stack(
-        fit: StackFit.expand,
+      child: Column(
         children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            layoutBuilder: (current, older) =>
-                Stack(fit: StackFit.expand, children: [...older, ?current]),
-            child: KeyedSubtree(
-              key: ValueKey(e.id),
-              child: _cover(context, e, full: true),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xbc15101f),
-                  Color(0x101d162b),
-                  Color(0xca171426),
-                  Color(0xff14111e),
-                ],
-                stops: [0, .3, .7, 1],
-              ),
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Column(
-                children: [
-                  Row(
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  layoutBuilder: (current, older) => Stack(
+                    fit: StackFit.expand,
+                    children: [...older, ?current],
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(e.id),
+                    child: _cover(context, e, full: true),
+                  ),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xb5161124),
+                        Color(0x00161124),
+                        Color(0x16161124),
+                        Color(0xbf141120),
+                        Color(0xf5120f1c),
+                      ],
+                      stops: [0, .26, .39, .73, 1],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
                     children: [
+                      SizedBox(
+                        height: 52,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '回忆放映厅　${page + 1} / ${window.total}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  letterSpacing: .5,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            if (window.total > 1)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  padding: EdgeInsets.zero,
+                                ),
+                                onPressed: () => move(
+                                  1 + Random().nextInt(window.total - 1),
+                                ),
+                                icon: const Icon(
+                                  Icons.shuffle_rounded,
+                                  size: 17,
+                                ),
+                                label: const Text('随机回忆'),
+                              ),
+                          ],
+                        ),
+                      ),
                       Expanded(
-                        child: Text(
-                          '回忆放映厅  ·  ${page + 1} / ${window.total}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: .7,
-                            fontSize: 13,
+                        child: LayoutBuilder(
+                          builder: (context, box) => SingleChildScrollView(
+                            key: ValueKey(e.id),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: box.maxHeight,
+                                minWidth: box.maxWidth,
+                              ),
+                              child: GestureDetector(
+                                onTap: open,
+                                behavior: HitTestBehavior.opaque,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${dateText(d)}   ${clockText(d)}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: accent,
+                                        letterSpacing: .8,
+                                        shadows: const [Shadow(blurRadius: 5)],
+                                      ),
+                                    ),
+                                    if (n.title.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        n.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.headlineSmall
+                                            ?.copyWith(
+                                              fontSize: 26,
+                                              color: Colors.white,
+                                              shadows: const [
+                                                Shadow(blurRadius: 7),
+                                              ],
+                                            ),
+                                      ),
+                                    ],
+                                    if (n.body.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        n.body,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          height: 1.65,
+                                          fontSize: 15,
+                                          color: Colors.white,
+                                          shadows: [Shadow(blurRadius: 6)],
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      [
+                                        _kind(e),
+                                        if (e.labels.isNotEmpty) e.labels,
+                                      ].join('　'),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: accent,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      if (window.total > 1)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () =>
-                              move(1 + Random().nextInt(window.total - 1)),
-                          icon: const Icon(Icons.shuffle_rounded, size: 18),
-                          label: const Text('随机回忆'),
-                        ),
-                    ],
-                  ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, box) => SingleChildScrollView(
-                        key: ValueKey(e.id),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: box.maxHeight),
-                          child: GestureDetector(
-                            onTap: open,
-                            behavior: HitTestBehavior.opaque,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${dateText(d)}   ${clockText(d)}',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: accent,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: .8,
-                                  ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: open,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  padding: EdgeInsets.zero,
                                 ),
-                                if (n.title.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 9),
-                                    child: Text(
-                                      n.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                if (n.body.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 10),
-                                    child: Text(
-                                      n.body,
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        height: 1.65,
-                                        fontSize: 15,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  [
-                                    _kind(e),
-                                    if (e.labels.isNotEmpty) e.labels,
-                                  ].join('　'),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: accent, fontSize: 13),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
+                                label: const Text('查看记录'),
+                                icon: const Icon(Icons.arrow_forward, size: 17),
+                                iconAlignment: IconAlignment.end,
+                              ),
                             ),
                           ),
+                          if (window.total > 1) ...[
+                            IconButton(
+                              onPressed: () => move(-1),
+                              tooltip: '上一段回忆',
+                              color: Colors.white,
+                              icon: const Icon(Icons.chevron_left),
+                            ),
+                            IconButton(
+                              onPressed: () => move(1),
+                              tooltip: '下一段回忆',
+                              color: Colors.white,
+                              icon: const Icon(Icons.chevron_right),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (window.total > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: SizedBox(
+                height: 68,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final (i, frame) in window.frames.indexed)
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 86),
+                          child: _thumbnail(context, frame, window.start + i),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _thumbnail(BuildContext context, Entry frame, int index) {
+    final selected = index == window.index;
+    final date = frame.note.wallTime;
+    final primary = Theme.of(context).colorScheme.primary;
+    void select() => onSelect(index);
+    return Semantics(
+      selected: selected,
+      label: '第 ${index + 1} 段回忆，${dateText(date)}',
+      button: true,
+      onTap: select,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: select,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: selected ? primary : Colors.transparent,
+              width: 2,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _cover(context, frame),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.center,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.black87],
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${date.month}/${date.day}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
                         ),
                       ),
                     ),
                   ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: open,
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              padding: EdgeInsets.zero,
-                            ),
-                            label: const Text('查看记录'),
-                            icon: const Icon(Icons.arrow_forward, size: 17),
-                            iconAlignment: IconAlignment.end,
-                          ),
-                        ),
-                      ),
-                      if (window.total > 1) ...[
-                        IconButton(
-                          onPressed: () => move(-1),
-                          tooltip: '上一段回忆',
-                          color: Colors.white,
-                          icon: const Icon(Icons.chevron_left),
-                        ),
-                        IconButton(
-                          onPressed: () => move(1),
-                          tooltip: '下一段回忆',
-                          color: Colors.white,
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -291,47 +397,41 @@ class MemoryCenter extends StatelessWidget {
       (Icons.spa_outlined, '人生第一次', firsts),
       (Icons.history_rounded, '那年今日', today),
     ];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final large =
-            MediaQuery.textScalerOf(context).scale(14) > 19 ||
-            box.maxWidth < 308;
-        final cols = large ? 1 : 2;
-        final height = max(310.0, box.maxHeight - (large ? 300 : 166));
-        return ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            SizedBox(height: height, child: child),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final a in actions)
-                    SizedBox(
-                      width: (box.maxWidth - 32 - (cols - 1) * 10) / cols,
-                      child: Material(
-                        borderRadius: BorderRadius.circular(18),
-                        clipBehavior: Clip.antiAlias,
-                        color: theme.brightness == Brightness.dark
-                            ? c.surfaceContainerHighest
-                            : c.surfaceContainerLow,
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final font = MediaQuery.textScalerOf(context).scale(12);
+          final cols = box.maxWidth / 4 >= font * 5.5 + 10 ? 4 : 2;
+          final rowHeight = 55 + font * 1.6;
+          final available = box.maxHeight - rowHeight * (4 ~/ cols) - 8;
+          final height = max(388.0, available);
+          return ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              SizedBox(height: height, child: child),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Wrap(
+                  children: [
+                    for (final a in actions)
+                      SizedBox(
+                        width: (box.maxWidth - 16) / cols,
                         child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
                           onTap: a.$3,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 19,
-                            ),
-                            child: Row(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: rowHeight),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(a.$1, color: c.primary, size: 23),
-                                const SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    a.$2,
-                                    style: theme.textTheme.titleSmall,
+                                Icon(a.$1, color: c.primary, size: 22),
+                                const SizedBox(height: 6),
+                                Text(
+                                  a.$2,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: c.onSurface,
                                   ),
                                 ),
                               ],
@@ -339,13 +439,13 @@ class MemoryCenter extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }

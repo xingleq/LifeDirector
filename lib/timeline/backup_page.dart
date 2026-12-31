@@ -170,9 +170,34 @@ class _BackupPageState extends State<BackupPage> {
             return ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text(
-                  '本机原件  ${sizeText(status.bytes)}',
-                  style: theme.textTheme.titleLarge,
+                Card(
+                  color: theme.colorScheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.shield_outlined,
+                              size: 18,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 7),
+                            const Text('本机原件'),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          sizeText(status.bytes),
+                          style: theme.textTheme.headlineLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(

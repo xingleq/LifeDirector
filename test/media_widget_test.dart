@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_director/data/journal.dart';
 import 'package:life_director/main.dart';
+import 'package:life_director/timeline/media_widgets.dart';
+import 'package:life_director/timeline/timeline_widgets.dart';
 
 class _PreviewRepository extends EntryRepository {
   _PreviewRepository(this.db, this.photo) : super(db);
@@ -54,6 +56,15 @@ void main() {
     await repo.save(Note.at(DateTime.now(), title: '练习记录'));
     await tester.pumpWidget(LifeDirectorApp(repository: repo));
     await tester.pumpAndSettle();
+    final previews = find.descendant(
+      of: find.byType(TimelineCard),
+      matching: find.byType(Cover),
+    );
+    expect(previews, findsNWidgets(3));
+    expect(
+      tester.getSize(previews.first).width,
+      greaterThan(tester.getSize(previews.last).width),
+    );
     expect(find.text('1 段录音 · 01:13'), findsOneWidget);
     expect(find.text('2 张照片  ·  1 段视频 · 00:38'), findsOneWidget);
     await tester.tap(find.text('练习记录'));

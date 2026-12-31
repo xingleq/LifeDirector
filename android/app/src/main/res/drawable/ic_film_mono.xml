@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Use a solid silhouette and open film frames for tinted launcher icons. -->
+    <group android:translateX="18" android:translateY="18"
+        android:scaleX="0.72" android:scaleY="0.72">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M71,18a12,12 0,1 1,0,24a12,12 0,1 1,0,-24Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M-16,90 C20,54 80,69 80,56 C80,52 32,53 32,43 C32,36 47,35 64,34 C48,37 36,39 36,42 C36,46 79,45 84,55 C96,79 29,80 12,116 L-16,116 Z
+                M17,80 Q17,77 20,76 L32,72 Q36,71 36,74 L36,84 Q36,87 33,88 L21,94 Q17,96 17,92 Z
+                M46,71 Q46,69 48,68 L56,66 Q59,65 59,68 L59,76 Q59,78 57,79 L48,82 Q46,83 46,80 Z
+                M66,67 Q66,65 68,64 L72,63 Q74,62 74,64 L74,70 Q74,71 72,72 L68,74 Q66,75 66,73 Z
+                M78,62 L82,60 L82,66 L78,68 Z
+                M35,43 L38,44 L38,47 L35,46 Z
+                M41,45 L45,46 L45,49 L41,48 Z
+                M49,46.7 L54,47.4 L54,51 L49,50 Z
+                M59,48 L65,49 L65,53 L59,52 Z
+                M70,50 L75,51.5 L75,55.5 L70,54 Z" />
+    </group>
+</vector>

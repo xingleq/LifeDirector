@@ -782,10 +782,10 @@ class _TimelinePageState extends State<TimelinePage> {
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
@@ -799,6 +799,9 @@ class _TimelinePageState extends State<TimelinePage> {
                   ),
                   if (!widget.trash) ...[
                     IconButton(
+                      color: entry.favorite
+                          ? Theme.of(sheet).colorScheme.primary
+                          : null,
                       tooltip: entry.favorite ? '取消珍藏' : '珍藏',
                       icon: Icon(
                         entry.favorite
@@ -833,7 +836,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   ],
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               Flexible(
                 child: MediaContent(
                   entry.media,
@@ -879,10 +882,11 @@ class _TimelinePageState extends State<TimelinePage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
-              const Divider(),
+              const SizedBox(height: 8),
+              const Divider(height: 1),
               if (!widget.trash)
                 Wrap(
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
                     TextButton.icon(
                       onPressed: () => Navigator.pop(sheet, _Action.organize),
@@ -955,6 +959,20 @@ class _TimelinePageState extends State<TimelinePage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final root = _main && !_searching;
+    final idea =
+        _front && !_hidden && (PreferencesScope.of(context)?.ideas ?? true)
+        ? Inspiration(
+            idea: promptFor(_today, _step),
+            onNext: () => setState(() => _step++),
+            onHide: () => _hide(true),
+            onCapture: _capturing || _pending || _openingEditor
+                ? null
+                : (kind) => _capture(
+                    kind: kind,
+                    prompt: promptFor(_today, _step).text,
+                  ),
+          )
+        : null;
     return PopScope(
       canPop: !_searching && !_cinema && _selected == null,
       onPopInvokedWithResult: (popped, _) {
@@ -995,29 +1013,72 @@ class _TimelinePageState extends State<TimelinePage> {
               : _cinema
               ? FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('放映厅')),
-                      ButtonSegment(value: true, label: Text('故事')),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 18,
+                    children: [
+                      for (final story in [false, true])
+                        Semantics(
+                          selected: _stories == story,
+                          child: TextButton(
+                            onPressed: () => setState(() => _stories = story),
+                            style: TextButton.styleFrom(
+                              foregroundColor: _stories == story
+                                  ? colors.onSurface
+                                  : colors.onSurfaceVariant,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              minimumSize: const Size(48, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  story ? '故事' : '放映厅',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: _stories == story
+                                        ? colors.onSurface
+                                        : colors.onSurfaceVariant,
+                                    fontWeight: _stories == story
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  height: 3,
+                                  width: _stories == story ? 23 : 0,
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
-                    selected: {_stories},
-                    onSelectionChanged: (v) =>
-                        setState(() => _stories = v.single),
                   ),
                 )
-              : Row(
+              : const Row(
                   children: [
-                    const LifeMark(),
-                    const SizedBox(width: 9),
+                    LifeMark(),
+                    SizedBox(width: 8),
                     Flexible(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          'LIFE DIRECTOR',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: colors.primary,
-                            letterSpacing: 2.1,
+                          'Life Director',
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontStyle: FontStyle.italic,
+                            fontSize: 19,
+                            letterSpacing: -.45,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1151,7 +1212,7 @@ class _TimelinePageState extends State<TimelinePage> {
             : !root
             ? null
             : Material(
-                color: colors.surfaceContainerLow,
+                color: colors.surface,
                 child: SafeArea(
                   top: false,
                   child: Container(
@@ -1174,10 +1235,10 @@ class _TimelinePageState extends State<TimelinePage> {
                         Flexible(
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(17),
-                              ),
-                              minimumSize: const Size(76, 48),
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size(116, 46),
+                              elevation: 2,
+                              shadowColor: colors.primary.withAlpha(100),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                               ),
@@ -1190,7 +1251,7 @@ class _TimelinePageState extends State<TimelinePage> {
                             ),
                           ),
                         ),
-                        _Tab('回忆', Icons.movie_filter_outlined, _cinema, () {
+                        _Tab('回忆', Icons.movie_outlined, _cinema, () {
                           if (!_cinema) _browse(_position);
                         }),
                       ],
@@ -1325,16 +1386,35 @@ class _TimelinePageState extends State<TimelinePage> {
                     if (_front && _anniversaries > 0)
                       SliverToBoxAdapter(
                         child: ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                          ),
+                          horizontalTitleGap: 8,
+                          minLeadingWidth: 18,
                           leading: Icon(
                             Icons.history_rounded,
                             color: colors.primary,
+                            size: 19,
                           ),
-                          title: const Text('那年今日'),
+                          title: Text(
+                            '那年今日',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('$_anniversaries 条回忆'),
-                              const Icon(Icons.chevron_right),
+                              Text(
+                                '$_anniversaries 条回忆',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                              ),
                             ],
                           ),
                           onTap: _capturing || _pending
@@ -1342,22 +1422,8 @@ class _TimelinePageState extends State<TimelinePage> {
                               : () => _menu(_Menu.anniversary),
                         ),
                       ),
-                    if (_front &&
-                        !_hidden &&
-                        (PreferencesScope.of(context)?.ideas ?? true))
-                      SliverToBoxAdapter(
-                        child: Inspiration(
-                          idea: promptFor(_today, _step),
-                          onNext: () => setState(() => _step++),
-                          onHide: () => _hide(true),
-                          onCapture: _capturing || _pending || _openingEditor
-                              ? null
-                              : (kind) => _capture(
-                                  kind: kind,
-                                  prompt: promptFor(_today, _step).text,
-                                ),
-                        ),
-                      ),
+                    if (idea != null && _entries.isEmpty)
+                      SliverToBoxAdapter(child: idea),
                     if (widget.anniversary)
                       SliverToBoxAdapter(
                         child: Padding(
@@ -1435,13 +1501,17 @@ class _TimelinePageState extends State<TimelinePage> {
                               entry.note.wallTime,
                               _entries[index - 1].note.wallTime,
                             );
-                        return TimelineCard(
+                        final card = TimelineCard(
                           entry: entry,
                           showDate: start && _selected == null,
                           onTap: () {
                             if (!_capturing) _detail(entry);
                           },
                         );
+                        if (index == 0 && idea != null) {
+                          return Column(children: [card, idea]);
+                        }
+                        return card;
                       },
                     ),
                     if (_entries.isNotEmpty || _loading || _failed)

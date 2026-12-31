@@ -138,42 +138,41 @@ class StoriesHome extends StatelessWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
         InkWell(
           onTap: () => visit(LettersPage(repo)),
           borderRadius: BorderRadius.circular(24),
           child: const _Tide('时光胶囊', '寄一封信，给以后的自己'),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 9),
         for (final (kind, icon, hint) in [
           (StoryKind.chapter, Icons.auto_stories_outlined, '把散落的日子，写成一章'),
           (StoryKind.person, Icons.people_alt_outlined, '留住共同的经历和熟悉的声音'),
           (StoryKind.wish, Icons.star_border_rounded, '那些有一天想做的事'),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Material(
-              color: c.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                leading: CircleAvatar(
-                  backgroundColor: c.primaryContainer,
-                  foregroundColor: c.primary,
-                  child: Icon(icon),
-                ),
-                title: Text(kind.label, style: theme.textTheme.titleMedium),
-                subtitle: Text(hint),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => visit(_Shelf(repo, kind)),
-              ),
+        ]) ...[
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            leading: CircleAvatar(
+              radius: 23,
+              backgroundColor: c.primaryContainer,
+              foregroundColor: c.primary,
+              child: Icon(icon, size: 22),
             ),
+            title: Text(kind.label, style: theme.textTheme.titleMedium),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(hint),
+            ),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: c.onSurfaceVariant,
+              size: 20,
+            ),
+            onTap: () => visit(_Shelf(repo, kind)),
           ),
+          const Divider(height: 1),
+        ],
         FutureBuilder(
           future: repo.recentStories(),
           builder: (ctx, snap) {

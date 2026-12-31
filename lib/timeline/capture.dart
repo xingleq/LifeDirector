@@ -38,52 +38,68 @@ Future<Source?> selectSource(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                append ? '追加到这条记录' : '记录一个瞬间',
-                style: theme.textTheme.titleLarge,
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 18),
+                child: Text(
+                  append ? '追加到这条记录' : '记录一个瞬间',
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
-              const SizedBox(height: 20),
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final source in Source.values.where(
-                    (s) => s != Source.album && s != Source.letter,
-                  ))
-                    if (!append || source != Source.text)
-                      SizedBox(
-                        width: (MediaQuery.sizeOf(context).width - 34) / 3,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () => Navigator.pop(sheet, source),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Column(
-                              children: [
-                                CircleAvatar(
-                                  radius: 26,
-                                  backgroundColor:
-                                      theme.colorScheme.surfaceContainerHighest,
-                                  child: Icon(
-                                    source.icon,
-                                    color: theme.colorScheme.primary,
-                                    size: 26,
+              LayoutBuilder(
+                builder: (context, box) {
+                  final columns =
+                      box.maxWidth < 270 ||
+                          MediaQuery.textScalerOf(context).scale(14) > 19
+                      ? 2
+                      : 3;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final source in Source.values)
+                        if (source != Source.album &&
+                            source != Source.letter &&
+                            (!append || source != Source.text))
+                          SizedBox(
+                            width:
+                                (box.maxWidth - 10 * (columns - 1)) / columns,
+                            child: Material(
+                              color: theme.colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(16),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => Navigator.pop(sheet, source),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 15,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        source.icon,
+                                        color: theme.colorScheme.primary,
+                                        size: 25,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        source == Source.text && draft
+                                            ? '继续草稿'
+                                            : source.label,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  source == Source.text && draft
-                                      ? '继续草稿'
-                                      : source.label,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                ],
+                    ],
+                  );
+                },
               ),
+              const SizedBox(height: 12),
               if (!append)
                 ListTile(
                   leading: Icon(Source.album.icon),

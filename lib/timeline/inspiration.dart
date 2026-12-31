@@ -93,18 +93,12 @@ class Inspiration extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [colors.primaryContainer, colors.surfaceContainerLow],
-          ),
-        ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+      child: Material(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(17, 1, 7, 5),
+          padding: const EdgeInsets.fromLTRB(14, 0, 4, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -115,57 +109,56 @@ class Inspiration extends StatelessWidget {
                     size: 16,
                     color: colors.primary,
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       '今日灵感',
-                      style: TextStyle(
-                        fontSize: 13,
-                        letterSpacing: 1,
-                        color: colors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelLarge?.copyWith(color: colors.primary),
                     ),
+                  ),
+                  TextButton.icon(
+                    onPressed: onNext,
+                    icon: const Icon(Icons.shuffle_rounded, size: 15),
+                    label: const Text('换一句'),
                   ),
                   IconButton(
                     onPressed: onHide,
                     tooltip: '今天收起',
-                    icon: const Icon(Icons.close_rounded, size: 18),
+                    icon: const Icon(Icons.close_rounded, size: 17),
                   ),
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: AnimatedSize(
-                  duration: const Duration(milliseconds: 180),
-                  alignment: Alignment.topLeft,
-                  child: Text(
-                    idea.text,
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.58,
-                      color: colors.onSurface,
+                padding: const EdgeInsets.only(right: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 180),
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          idea.text,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.surfaceContainerLow,
+                        foregroundColor: colors.primary,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: onCapture == null
+                          ? null
+                          : () => onCapture!(idea.source.kind!),
+                      icon: Icon(idea.source.icon, size: 16),
+                      label: Text(idea.action),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  FilledButton.icon(
-                    onPressed: onCapture == null
-                        ? null
-                        : () => onCapture!(idea.source.kind!),
-                    icon: Icon(idea.source.icon, size: 17),
-                    label: Text(idea.action),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: onNext,
-                    icon: const Icon(Icons.shuffle_rounded, size: 16),
-                    label: const Text('换一句'),
-                  ),
-                ],
               ),
             ],
           ),

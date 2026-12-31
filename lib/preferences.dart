@@ -206,7 +206,7 @@ class SettingsPage extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 20, 8, 6),
       child: Text(
         title,
-        style: theme.textTheme.titleSmall?.copyWith(
+        style: theme.textTheme.titleMedium?.copyWith(
           color: theme.colorScheme.primary,
         ),
       ),
@@ -314,7 +314,7 @@ class SettingsPage extends StatelessWidget {
             const Center(child: LifeMark()),
             const SizedBox(height: 8),
             const Text(
-              'Life Director 手记  ·  1.2.0',
+              'Life Director 手记  ·  1.2.2',
               textAlign: TextAlign.center,
             ),
             const Text('本地记录，手动加密备份', textAlign: TextAlign.center),

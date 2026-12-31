@@ -249,10 +249,14 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
                     border: InputBorder.none,
                   ),
                 ),
-                const Divider(),
+                const Divider(height: 20),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      backgroundColor: colors.primaryContainer,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
                     icon: traits.moods.isEmpty
                         ? const Icon(Icons.wb_sunny_outlined, size: 18)
                         : MoodIcon(traits.moods.first),

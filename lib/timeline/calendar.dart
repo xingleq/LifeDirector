@@ -65,7 +65,7 @@ class JournalCalendar extends StatelessWidget {
         excludeSemantics: true,
         onTap: () => onDay(d),
         child: Padding(
-          padding: const EdgeInsets.all(2),
+          padding: EdgeInsets.symmetric(horizontal: month ? 2 : 5, vertical: 2),
           child: Material(
             color: active
                 ? colors.primary
@@ -101,14 +101,18 @@ class JournalCalendar extends StatelessWidget {
                             color: active ? ink : colors.onSurfaceVariant,
                           ),
                         ),
-                      Text(
-                        '${d.day}',
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: active || current || preview != null
-                              ? FontWeight.bold
-                              : FontWeight.w400,
-                          fontSize: month ? 13 : 15,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${d.day}',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: ink,
+                            fontWeight: active || current || preview != null
+                                ? FontWeight.bold
+                                : FontWeight.w400,
+                            fontSize: month ? 13 : 15,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -169,10 +173,8 @@ class JournalCalendar extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: month ? 21 : 26,
-                            ),
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontSize: month ? 21 : 25),
                           ),
                           if (month) const Icon(Icons.arrow_drop_down),
                         ],
@@ -185,12 +187,15 @@ class JournalCalendar extends StatelessWidget {
               TextButton.icon(
                 onPressed: month ? photos : toggle,
                 style: TextButton.styleFrom(
-                  backgroundColor: colors.primaryContainer,
+                  foregroundColor: month
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
                 ),
                 icon: Icon(
                   month
                       ? Icons.grid_view_rounded
-                      : Icons.calendar_month_outlined,
+                      : Icons.calendar_today_outlined,
                   size: 16,
                 ),
                 label: Text(
@@ -200,7 +205,7 @@ class JournalCalendar extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 3),
           if (month) ...[
             Row(
               children: [
@@ -251,7 +256,7 @@ class JournalCalendar extends StatelessWidget {
             const Divider(height: 1),
           ] else
             SizedBox(
-              height: height * 2 + 36,
+              height: height * 2 + 30,
               child: Row(
                 children: [
                   for (var i = 1; i <= 7; i++)

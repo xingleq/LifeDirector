@@ -87,8 +87,8 @@ class _StoragePageState extends State<StoragePage> {
               children: [
                 Container(
                   decoration: BoxDecoration(
-                    color: c.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(20),
+                    color: c.primaryContainer,
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   padding: const EdgeInsets.all(18),
                   child: Column(

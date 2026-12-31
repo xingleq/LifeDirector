@@ -1,4 +1,21 @@
-# Life Director 1.0 原始截图
+# Life Director 原始截图
+
+## 1.2.2 · 晨光手记与宽银幕
+
+以下截图来自 [1.2.2 正式版（构建 13）](https://github.com/xingleq/LifeDirector/releases/tag/v1.2.2)，使用 Android 15 模拟器和演示资料库，分辨率为 1080 × 2400 px。
+
+| 场景 | 原图 |
+| --- | --- |
+| 生活时间线 | [杏子橙](v1.2.2/day-home.png) · [星夜紫](v1.2.2/night-home.png) |
+| 记录与追加 | [记录面板](v1.2.2/day-record.png) · [手记详情](v1.2.2/night-detail.png) |
+| 回忆放映厅 | [海边日出](v1.2.2/night-cinema.png) · [小镇夜色](v1.2.2/night-film.png) |
+| 故事与管理 | [故事与时光胶囊](v1.2.2/night-stories.png) · [月度统计](v1.2.2/day-statistics.png) · [偏好与隐私](v1.2.2/settings.png) |
+
+## 1.2.0 · 时光来信
+
+[故事入口](stories.png) · [写给未来](letter.png)
+
+## 1.0.0 · 历史截图
 
 应用来自 [V1.0.0 正式版](https://github.com/xingleq/LifeDirector/releases/tag/v1.0.0)。以下图片是 Android 15 模拟器实际运行界面的直接截图，尺寸为 1080 × 2400 px。点击名称可看原图。
 

@@ -4,75 +4,66 @@
 
 <h1 align="center">Life Director 手记</h1>
 
-<p align="center"><strong>用一条手记，收好那天的照片、文字、视频和声音。</strong></p>
+<p align="center"><strong>生活没有剧本，但你可以决定，哪些瞬间值得被留下。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.2.0/LifeDirector-1.2.0-11.apk"><strong>下载 Android 版 1.2.0</strong></a>
-  · <a href="https://github.com/xingleq/LifeDirector/releases/tag/v1.2.0">发布说明</a>
-  · <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.2.0/LifeDirector-1.2.0-11.apk.sha256">SHA-256 校验文件</a>
+  <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.2.2/LifeDirector-1.2.2-13.apk"><strong>下载 Android 版 1.2.2</strong></a>
+  · <a href="https://github.com/xingleq/LifeDirector/releases/tag/v1.2.2">发布说明</a>
+  · <a href="https://github.com/xingleq/LifeDirector/releases/download/v1.2.2/LifeDirector-1.2.2-13.apk.sha256">SHA-256 校验文件</a>
   · <a href="docs/guide.md">使用手册</a>
 </p>
 
-<p align="center">Android 7.0 及以上　·　无需账号　·　离线可用</p>
+<p align="center">Android 7.0 及以上　·　无需账号　·　离线记录　·　手动加密备份</p>
 
-## 1.2 · 时光来信
+早上七点，在海边拍下日出。回家路上，给这条手记追加 18 秒海浪声。晚上再补一句「日出只看了几分钟，鞋子里的沙子倒了一路。」照片、录音和文字都留在早上七点的那条记录里。
 
-「带爸妈去看一次海」可以先是一条愿望，出发后写成一章。把车窗边的照片和爸爸的声音存进同一条手记，在详情里点「关联」，就能从旅途、家人和愿望三个地方找回这一天。
+## 1.2.2 · 晨光手记与宽银幕
 
-打开「回忆 → 故事」，可以翻阅**人生章节**、回看和**重要的人**一起经历的第一次，或给**人生愿望清单**添一条进展。想把那段声音留到明年再听，点「记录 → 写给未来」，将它摘入**时光胶囊**。到了约定的日子，亲手拆开，再用一条手记回信。
-
-<p align="center">
-  <img src="docs/screenshots/stories.png" width="35%" alt="回忆里的故事入口">
-  <img src="docs/screenshots/letter.png" width="35%" alt="给未来的自己写信">
-</p>
-
-桌面名称已缩短为 **Life Director**。旧版用户请先[导出加密备份](docs/guide.md#整库备份与换机)，再直接覆盖安装，**不要卸载旧版或清除数据**。升级后保留旧备份，旧版无法读取 1.2 的新资料库。
-
-## 给一张照片，留一段声音
-
-早上七点，在海边拍下日出。再打开这条手记，点「追加素材」，录下 18 秒海浪声。晚上补一句「日出只看了几分钟，鞋子里的沙子倒了一路。」三次打开，时间线上还是早上七点的那一条。
-
-| 生活时间线 | 同一条手记里的照片 | 回听追加的录音 |
+| 杏子橙 · 生活时间线 | 星夜紫 · 回忆放映厅 | 故事与时光胶囊 |
 | :---: | :---: | :---: |
-| [![生活时间线](docs/screenshots/timeline.png)](docs/screenshots/timeline.png) | [![同一条手记里的照片](docs/screenshots/detail.png)](docs/screenshots/detail.png) | [![回听追加的录音](docs/screenshots/playing.png)](docs/screenshots/playing.png) |
+| ![杏子橙首页的三图拼贴与今日灵感](docs/screenshots/v1.2.2/day-home.png) | ![在放映厅用胶片缩略图回看小镇夜色](docs/screenshots/v1.2.2/night-film.png) | ![从故事页进入时光胶囊、人生章节、重要的人和愿望清单](docs/screenshots/v1.2.2/night-stories.png) |
 
-点首页下方的「记录」就能[直接拍照、录像、录音、导入或写字](docs/screenshots/record.png)。可以先保存素材，以后再补标题和正文。文字编辑支持草稿，附件可排序、移除和恢复。
+- **晨光手记**　首页根据照片和视频的数量显示单图、双图或三图拼贴，标题与正文排在画面下方。打开手记就能查看全部素材。
+- **宽银幕**　点「回忆 → 放映厅」，左右滑动或点下方带日期的缩略图切换手记。想给自己一点惊喜，就点「随机回忆」。
+- **从清晨到入夜**　杏子橙和星夜紫在早晚 7 点自动切换，也可以在「更多 → 偏好与隐私」固定配色。桌面和应用内都换上了金色胶片小径图标。
 
-## 按日子找，或随手翻翻
+> **升级前请先[导出完整加密备份](docs/guide.md#整库备份与换机)，再直接覆盖安装。请勿卸载旧版或清除数据。** 1.2.2 沿用原正式签名，与 1.2.0 使用相同的资料库结构和备份格式。从 1.0 或 1.1 升级时，请保留旧版备份。
 
-- **月历与照片墙**　展开月历，用当天的封面找记录。点「照片墙」看整月照片，点开可放大、左右翻页。
-- **回忆放映厅**　点底部「回忆」，滑动浏览或点「随机回忆」。还可以回听声音记忆、翻看珍藏和人生第一次。
-- **旧照片与心情**　「记录 → 整理过去的回忆」按拍摄日分组，导入前可以调整。手记可标记心情和生活状态，也可设为私密，退出普通回忆与统计。
-- **搜索与整理**　输入标题、正文、分类或标签中的关键词，也能组合多个标签筛选。
+## 先留住这一刻，回头再慢慢写
 
-| 在月历上找一天 | 一整月的照片墙 | 星夜紫 · 回忆放映厅 |
+点底部「＋ 记录」，拍照、录像、录音、导入相册素材或写文字。可以先保存，再从详情页点「追加素材」。写到一半的文字会保留为草稿，附件可以排序、移除和恢复。
+
+| 记录一个瞬间 | 同一条手记里的照片和文字 | 星夜紫 · 生活时间线 |
 | :---: | :---: | :---: |
-| [![在月历上找一天](docs/screenshots/calendar.png)](docs/screenshots/calendar.png) | [![一整月的照片墙](docs/screenshots/photos.png)](docs/screenshots/photos.png) | [![星夜紫 · 回忆放映厅](docs/screenshots/dusk.png)](docs/screenshots/dusk.png) |
+| ![记录面板的拍摄、导入、录音和文字入口](docs/screenshots/v1.2.2/day-record.png) | ![查看照片、关联故事和追加素材](docs/screenshots/v1.2.2/night-detail.png) | ![星夜紫首页的录音时长、标签和今日灵感](docs/screenshots/v1.2.2/night-home.png) |
 
-## 看看去年今天，也看看这一年
+- **今日灵感**　偶尔拍一张照片、录一段视频，或说声谢谢。可以换一句、当天收起，或在偏好里关闭。
+- **整理旧照片**　从「记录 → 整理过去的回忆」按拍摄日期分组，预览后再导入。
+- **按日子找**　展开月历，点当天的封面，或打开「照片墙」翻看整月照片。也可以搜索正文、分类和标签，按心情与生活状态记录当天的感受。
 
-**那年今日**把往年同一天的手记放在一起。想看看哪段时间最常记录，可以从年度统计点进某个月，再点有记录的日子，回到那天的手记。统计还包括记录天数、最长连续天数、分类标签和素材时长。
+## 把散落的日子写成故事
 
-| 那年今日 | 年度统计 | 月度统计 |
+「带爸妈去看一次海」可以先是一条愿望，出发后写成一章。在手记详情里点「关联」，把旅途、家人和愿望连到同一天。从「回忆 → 故事」就能翻看**人生章节**、**重要的人**和**人生愿望清单**。
+
+想把那段声音留到明年再听，可以在手记里选「摘入时光胶囊」，或从「记录 → 写给未来」写封新信。到约定的日子，亲手拆开，再用一条手记回信。
+
+| 回忆放映厅 · 海边日出 | 月度统计 | 偏好与隐私 |
 | :---: | :---: | :---: |
-| [![那年今日](docs/screenshots/today.png)](docs/screenshots/today.png) | [![年度统计](docs/screenshots/annual.png)](docs/screenshots/annual.png) | [![月度统计](docs/screenshots/month-night.png)](docs/screenshots/month-night.png) |
+| ![放映厅下方的珍藏、声音记忆、人生第一次和那年今日](docs/screenshots/v1.2.2/night-cinema.png) | ![月度记录天数、连续记录天数和每日手记](docs/screenshots/v1.2.2/day-statistics.png) | ![配色、应用锁、屏幕保护和备份提醒](docs/screenshots/v1.2.2/settings.png) |
+
+从放映厅下方可以打开**珍藏回忆、声音记忆、人生第一次、那年今日**。点首页的柱状图查看年度和月度统计，再点有记录的日期回到当天。
 
 ## 把手记留在自己手里
 
-在「更多 → 偏好与隐私」里，可以让杏子橙和星夜紫在早晚 7 点自动切换，也可以固定一种配色。[今日灵感](docs/screenshots/prompts.png)偶尔会邀请你拍一张、录段视频，或说声谢谢。可以换一句、当天收起，或长期关闭。
+- **私密手记**　设为私密的手记不参与普通回忆和统计。将某个人设为「仅手动查看」，相关手记会退出放映厅、那年今日和自动封面。
+- **本机保护**　正式版未申请互联网权限。应用锁使用系统锁屏凭据或受支持的生物识别，屏幕保护限制截屏、录屏和最近任务预览。本机数据库和原件没有额外加密。
+- **备份与换机**　在「更多 → 数据与备份」导出完整加密包，回读验证成功后手动复制到电脑。换机时选取备份并输入原密码。备份提醒可选 7、14 或 30 天，也可以关闭。
+- **存储管理**　按大小和类型查看附件，分别管理已移除的素材和回收站。可以检查数据库、原件大小和内容摘要。
 
-| 偏好与隐私 | 加密备份与恢复 | 存储空间 |
-| :---: | :---: | :---: |
-| [![偏好与隐私](docs/screenshots/privacy.png)](docs/screenshots/privacy.png) | [![加密备份与恢复](docs/screenshots/backup.png)](docs/screenshots/backup.png) | [![存储空间](docs/screenshots/storage.png)](docs/screenshots/storage.png) |
-
-- **本机隐私**　正式版未申请互联网权限。可开启应用锁，用系统锁屏凭据或受支持的生物识别解锁。屏幕保护限制截屏、录屏和最近任务预览。应用锁保护查看入口，本机资料库没有额外加密。
-- **备份与换机**　在「更多 → 数据与备份」导出完整加密包，回读通过后手动复制到电脑。换机时选取备份并输入原密码。可按 7、14 或 30 天提醒，也可以关闭提醒。
-- **空间与完整性**　按大小和类型查看附件，分别管理已移除的素材和回收站。可主动检查数据库、原件大小和内容摘要，清理前先核对备份。
-
-> **卸载应用或清除数据会删除手机里的手记。** 请在手机之外保留经验证的加密备份，密码单独保管。遗失备份密码后无法找回。详见[整库备份与换机](docs/guide.md#整库备份与换机)。
+**卸载应用或清除数据会删除手机里的手记。** 请在手机之外保留经验证的加密备份，密码单独保管。遗失备份密码后无法找回。
 
 ## 项目资料
 
 [开发与构建](docs/development.md) · [1.2 设计与数据库](docs/v1.2-plan.md) · [设计方案](docs/implementation-plan.md) · [签名备份](docs/release-signing.md) · [更多原始截图](docs/screenshots)
 
-截图来自 Android 15 模拟器，故事和写信界面来自 1.2，其余为 1.0 的功能演示。手记、标签及统计数据为演示内容，环境声为合成样本。[示例照片来源](docs/screenshots/README.md)。
+本页截图均来自 Life Director 1.2.2 正式签名包在 Android 15 模拟器上的运行画面。手记、标签和统计数据均为演示内容，环境声为合成样本。[原图与示例照片来源](docs/screenshots/README.md)。

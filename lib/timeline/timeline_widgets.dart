@@ -31,280 +31,214 @@ class TimelineCard extends StatelessWidget {
         : DateUtils.isSameDay(time, DateUtils.addDaysToDate(today, -1))
         ? '昨天'
         : '星期${'一二三四五六日'[time.weekday - 1]}';
+    final media = entry.media;
+    final images = media.where((m) => !m.audio).toList();
+    final voice = media.where((m) => m.audio).toList();
+    final videos = images.where((m) => m.video).toList();
+    final photos = images.length - videos.length;
+    final note = entry.note;
+    String summary(List<MediaItem> items, String kind) {
+      final ms = items.fold<int>(0, (n, m) => n + (m.durationMs ?? 0));
+      return '${items.length} 段$kind · ${durationText(Duration(milliseconds: ms))}';
+    }
+
+    final visualSummary = [
+      if (photos > 0) '$photos 张照片',
+      if (videos.isNotEmpty) summary(videos, '视频'),
+    ].join('  ·  ');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          if (showDate)
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 13),
-              child: Row(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (images.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _PhotoLayout(images),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 9,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  if (showDate)
+                    Text(
+                      label,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
+                      ),
+                    ),
+                  if (showDate && !DateUtils.isSameDay(today, time))
+                    Text(dateText(time), style: theme.textTheme.bodySmall),
                   Text(
-                    label,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                    clockText(time),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      dateText(time),
-                      style: theme.textTheme.bodySmall,
+                  if (visualSummary.isNotEmpty)
+                    Text(visualSummary, style: theme.textTheme.bodySmall),
+                  for (final mood in entry.traits.moods)
+                    MoodIcon(mood, size: 22),
+                  if (entry.favorite)
+                    Icon(
+                      Icons.favorite_rounded,
+                      size: 16,
+                      color: colors.primary,
                     ),
-                  ),
+                  if (entry.firstTime)
+                    Icon(Icons.spa_outlined, size: 17, color: colors.primary),
+                  if (entry.hasDraft)
+                    Text('有草稿', style: theme.textTheme.labelSmall),
                 ],
               ),
-            ),
-          Stack(
-            children: [
-              Positioned(
-                left: 4,
-                top: 10,
-                bottom: 0,
-                child: ColoredBox(
-                  color: colors.outlineVariant,
-                  child: const SizedBox(width: 1),
+              if (note.title.isNotEmpty) ...[
+                const SizedBox(height: 7),
+                Text(
+                  note.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
                 ),
-              ),
-              Positioned(
-                left: 0,
-                top: 6,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.primary,
-                    shape: BoxShape.circle,
+              ],
+              if (note.body.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  note.body,
+                  maxLines: images.isEmpty ? 5 : 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 15,
+                    height: 1.65,
                   ),
-                  child: const SizedBox.square(dimension: 9),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 18, bottom: 17),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          clockText(time),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            entry.labels,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.primary,
+              ],
+              if (voice.isNotEmpty || entry.labels.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      if (voice.isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              radius: 15,
+                              backgroundColor: colors.primaryContainer,
+                              foregroundColor: colors.primary,
+                              child: const Icon(
+                                Icons.mic_none_rounded,
+                                size: 18,
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 7),
+                            Icon(
+                              Icons.graphic_eq_rounded,
+                              color: colors.primary,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                summary(voice, '录音'),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        for (final mood in entry.traits.moods)
-                          MoodIcon(mood, size: 23),
-                        if (entry.favorite)
-                          Icon(
-                            Icons.favorite_rounded,
-                            size: 17,
-                            color: colors.primary,
-                          ),
-                        if (entry.firstTime)
-                          Icon(
-                            Icons.spa_outlined,
-                            size: 17,
-                            color: colors.primary,
-                          ),
-                        if (entry.hasDraft)
-                          Text('有草稿', style: theme.textTheme.labelSmall),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Material(
-                      borderRadius: BorderRadius.circular(18),
-                      color:
-                          entry.media.isNotEmpty &&
-                              entry.media.every((m) => m.audio)
-                          ? colors.primaryContainer
-                          : colors.surfaceContainerLow,
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(onTap: onTap, child: _Story(entry)),
-                    ),
-                  ],
+                      if (entry.labels.isNotEmpty)
+                        Text(
+                          entry.labels,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
+              const SizedBox(height: 17),
+              const Divider(height: 1),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Story extends StatelessWidget {
-  const _Story(this.entry);
-  final Entry entry;
+// Only decode the three visible previews. The full set stays in the detail view.
+class _PhotoLayout extends StatelessWidget {
+  const _PhotoLayout(this.items);
+  final List<MediaItem> items;
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final visuals = entry.media.where((m) => !m.audio);
-    final image = visuals.firstOrNull;
-    final note = entry.note;
-    final voice = entry.media.where((m) => m.audio);
-    final video = entry.media.where((m) => m.video);
-    String summary(Iterable<MediaItem> items, String kind) {
-      final ms = items.fold<int>(0, (n, m) => n + (m.durationMs ?? 0));
-      return '${items.length} 段$kind · ${durationText(Duration(milliseconds: ms))}';
-    }
-
-    Widget copy(bool overlay) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    Widget frame(int index) => Stack(
+      fit: StackFit.expand,
       children: [
-        if (note.title.isNotEmpty)
-          Text(
-            note.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: overlay ? Colors.white : colors.onSurface,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        if (note.body.isNotEmpty)
-          Padding(
-            padding: EdgeInsets.only(top: note.title.isEmpty ? 0 : 5),
-            child: Text(
-              note.body,
-              maxLines: overlay ? 2 : 5,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: overlay ? 13 : 15,
-                height: 1.5,
-                color: overlay ? Colors.white : colors.onSurface,
+        Cover(items[index], width: index == 0 ? 900 : 420),
+        if (index == 2 && items.length > 3)
+          ColoredBox(
+            color: Colors.black45,
+            child: Center(
+              child: Text(
+                '+${items.length - 3}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+            ),
+          )
+        else if (items[index].video)
+          const Center(
+            child: Icon(
+              Icons.play_circle_outline,
+              size: 34,
+              color: Colors.white,
+              shadows: [Shadow(blurRadius: 10)],
             ),
           ),
       ],
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (image != null)
-          Stack(
-            children: [
-              Positioned.fill(
-                child: ColoredBox(
-                  color: const Color(0xff352d42),
-                  child: Cover(image, width: 900),
-                ),
-              ),
-              if (!note.isEmpty)
-                const Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Color(0x85160e1c),
-                          Color(0xe0000000),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 168),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                image.video
-                                    ? Icons.play_circle_outline
-                                    : Icons.photo_outlined,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  [
-                                    if (visuals.length > video.length)
-                                      '${visuals.length - video.length} 张照片',
-                                    if (video.isNotEmpty) summary(video, '视频'),
-                                  ].join('  ·  '),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (!note.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 35),
-                          child: copy(true),
-                        ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: AspectRatio(
+        aspectRatio: items.length == 1 ? 1.72 : 1.85,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: items.length > 2 ? 2 : 1, child: frame(0)),
+            if (items.length > 1) ...[
+              const SizedBox(width: 3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: frame(1)),
+                    if (items.length > 2) ...[
+                      const SizedBox(height: 3),
+                      Expanded(child: frame(2)),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ],
-          )
-        else if (!note.isEmpty)
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, voice.isEmpty ? 16 : 0),
-            child: copy(false),
-          ),
-        if (voice.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 15),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: colors.primary,
-                  foregroundColor: colors.onPrimary,
-                  child: const Icon(Icons.mic_none_rounded, size: 21),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    summary(voice, '录音'),
-                    style: TextStyle(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                Icon(Icons.graphic_eq, color: colors.primary),
-              ],
-            ),
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

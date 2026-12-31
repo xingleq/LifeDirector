@@ -187,10 +187,16 @@ class _SoundsPageState extends State<SoundsPage> {
                       fit: StackFit.expand,
                       children: [
                         if (s.cover != null) Cover(s.cover!, width: 160),
-                        const ColoredBox(color: Color(0x88593f6b)),
-                        const Icon(
+                        ColoredBox(
+                          color: s.cover == null
+                              ? Theme.of(context).colorScheme.primaryContainer
+                              : Colors.black38,
+                        ),
+                        Icon(
                           Icons.play_arrow_rounded,
-                          color: Colors.white,
+                          color: s.cover == null
+                              ? Theme.of(context).colorScheme.primary
+                              : Colors.white,
                         ),
                       ],
                     ),

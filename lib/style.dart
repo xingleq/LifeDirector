@@ -13,11 +13,13 @@ DateTime nextBoundary(DateTime now) => DateTime(
 );
 
 ThemeData journalTheme(bool night) {
-  final bg = night ? const Color(0xff1b192b) : const Color(0xfffff4e8);
-  final paper = night ? const Color(0xff242137) : const Color(0xfffffaf4);
+  final bg = night ? const Color(0xff1a1829) : const Color(0xfffffbf6);
+  final paper = night ? const Color(0xff272439) : Colors.white;
   final accent = night ? const Color(0xffc3a6ff) : const Color(0xffb54322);
-  final ink = night ? const Color(0xfff6f1ff) : const Color(0xff492b22);
-  final wash = night ? const Color(0xff352d51) : const Color(0xffffe3cf);
+  final ink = night ? const Color(0xfffcf5ff) : const Color(0xff392a26);
+  final wash = night ? const Color(0xff352f4c) : const Color(0xfffcede1);
+  final muted = night ? const Color(0xffc1b8d1) : const Color(0xff796a62);
+  final line = night ? const Color(0xff463f57) : const Color(0xffebdfd5);
   final scheme = ColorScheme.fromSeed(
     seedColor: night ? const Color(0xff7051a0) : const Color(0xffdf7340),
     brightness: night ? Brightness.dark : Brightness.light,
@@ -29,20 +31,87 @@ ThemeData journalTheme(bool night) {
     surfaceContainerHighest: wash,
     primaryContainer: wash,
     onPrimaryContainer: ink,
-    onSurfaceVariant: night ? const Color(0xffc9bddf) : const Color(0xff805544),
-    outlineVariant: night ? const Color(0xff493f62) : const Color(0xffefd7c5),
+    onSurfaceVariant: muted,
+    outlineVariant: line,
+    surfaceContainer: paper,
+    surfaceContainerHigh: paper,
+    secondaryContainer: wash,
+    onSecondaryContainer: accent,
+  );
+  const corners = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(18)),
+  );
+  TextStyle heading(double size) => TextStyle(
+    fontFamily: 'serif',
+    fontFamilyFallback: const ['Noto Serif CJK SC'],
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    height: 1.35,
+    letterSpacing: .5,
+    color: ink,
   );
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
+    textTheme: TextTheme(
+      headlineLarge: heading(31),
+      headlineSmall: heading(24),
+      titleLarge: heading(21),
+      titleMedium: heading(17),
+      bodySmall: TextStyle(color: muted, height: 1.55),
+      bodyMedium: TextStyle(color: ink, height: 1.55),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       foregroundColor: ink,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      titleTextStyle: heading(21),
+      actionsIconTheme: IconThemeData(size: 22, color: ink),
     ),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: paper),
-    dividerColor: scheme.outlineVariant,
+    cardTheme: CardThemeData(
+      color: paper,
+      shape: corners,
+      elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: accent,
+      titleTextStyle: TextStyle(
+        color: ink,
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+      ),
+      subtitleTextStyle: TextStyle(color: muted, height: 1.5, fontSize: 13),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: paper,
+      selectedColor: wash,
+      checkmarkColor: accent,
+      side: BorderSide(color: line),
+      shape: const StadiumBorder(),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: paper,
+      shape: corners,
+      elevation: 5,
+      shadowColor: Colors.black38,
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: paper, shape: corners),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: bg,
+      dragHandleColor: muted.withAlpha(100),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: line, thickness: .8),
+    dividerColor: line,
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: accent,
       selectionColor: accent.withAlpha(60),
@@ -64,47 +133,11 @@ class JournalDay extends InheritedWidget {
 class LifeMark extends StatelessWidget {
   const LifeMark({super.key});
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(29),
-    painter: _Path(Theme.of(context).brightness == Brightness.dark),
+  Widget build(BuildContext context) => Image.asset(
+    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+    width: 29,
+    height: 29,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
   );
-}
-
-class _Path extends CustomPainter {
-  const _Path(this.night);
-  final bool night;
-  @override
-  void paint(Canvas c, Size size) {
-    c.scale(size.width / 100);
-    final box = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(0, 0, 100, 100),
-      const Radius.circular(27),
-    );
-    c.clipRRect(box);
-    final p = Paint()
-      ..color = night ? const Color(0xff674d94) : const Color(0xffac4025);
-    c.drawRRect(box, p);
-    c.drawCircle(
-      const Offset(69, 27.5),
-      13.5,
-      p..color = night ? const Color(0xffff995c) : const Color(0xffffcd88),
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(-10, 115)
-        ..cubicTo(-3, 80, 16, 71, 44, 69)
-        ..cubicTo(82, 65, 82, 56, 58, 53)
-        ..cubicTo(28, 50, 29, 35, 69, 35)
-        ..cubicTo(38, 38, 36, 46, 60, 48)
-        ..cubicTo(91, 51, 91, 72, 46, 76)
-        ..cubicTo(24, 78, 16, 91, 16, 115)
-        ..close(),
-      p..color = const Color(0xfffff5de),
-    );
-    c.drawCircle(const Offset(61, 50.5), 5, p);
-    c.drawCircle(const Offset(38, 73), 7.5, p);
-  }
-
-  @override
-  bool shouldRepaint(_Path old) => night != old.night;
 }
